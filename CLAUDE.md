@@ -10,13 +10,19 @@ An diesem Repository arbeiten zwei Personen mit eigenen Claude-Accounts. Diese D
 
 Nach jeder Änderung aktualisieren: erledigte Schritte abhaken, Offenes ehrlich notieren.
 
-- [ ] 1. Insel, Figur, Kamera, Steuerung
+- [x] 1. Insel, Figur, Kamera, Steuerung
 - [ ] 2. Rohstoffe und Dorfbau mit Upgrades
 - [ ] 3. Karte mit Nebel und Erkundung
 - [ ] 4. Truppen, Burgen und Kampf
 - [ ] 5. Speichern, Tutorial, Sound, Feinschliff
 
-Offen oder bekannte Fehler: noch kein Spielcode vorhanden.
+Schritt 1 umfasst: Insel aus 12 x 12 Chunks (feste Startzahl, immer gleich), Gebiete Wald, Strand, Berge aus `REGIONS`, ebener Dorfplatz in der Mitte, eingeebnete Plätze an allen Burgpositionen aus `REGIONS`, Bäume/Steine/Büsche/Gras als InstancedMesh pro Chunk mit Ausblenden nach Entfernung, animiertes Meer, Himmel mit Sonne, Mond, Sternen, Tag-Nacht-Wechsel (8 Minuten), Figur mit Lauf- und Sprunganimation, Kollision mit Bäumen und Steinen, tiefes Wasser und zu steile Hänge blockieren, Third-Person-Kamera, die nicht in Hügel taucht. Startbildschirm mit Ladebalken und Knopf "Spielen", Gebietsanzeige und Uhr. PC: WASD, Shift, Leertaste, Maus (Pointer-Lock), Mausrad, H. Handy: Joystick links, Wischen rechts, Knöpfe Springen, Rennen, Zoom.
+
+Offen oder bekannte Fehler:
+- Grafikqualität wird automatisch gewählt (Touch-Gerät = niedrig). Einstellungsmenü kommt in Schritt 5.
+- E, B und M sind noch ohne Funktion (kommen mit Schritt 2 und 3).
+- FPS nur in einem Software-Renderer geprüft, nicht auf echtem Laptop oder Handy. Bei 1280 x 720 rund 100 Draw Calls und 100 000 Dreiecke.
+- `window.raidtown` gibt Welt, Spieler und Szene für Tests in der Konsole frei.
 
 ## Zusammenarbeit
 
