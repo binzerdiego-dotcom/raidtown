@@ -1,0 +1,598 @@
+:root {
+  --dunkel: rgba(20, 30, 52, 0.88);
+  --dunkel2: rgba(32, 46, 76, 0.95);
+  --rand: rgba(255, 220, 140, 0.35);
+  --gold: #f2c230;
+  --text: #f4f1e8;
+  --gruen: #5fd068;
+  --rot: #ff6b5a;
+  --blau: #4f8ef0;
+  --sicher-oben: env(safe-area-inset-top, 0px);
+  --sicher-unten: env(safe-area-inset-bottom, 0px);
+  --sicher-links: env(safe-area-inset-left, 0px);
+  --sicher-rechts: env(safe-area-inset-right, 0px);
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #0e1a38;
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  overscroll-behavior: none;
+}
+
+#spiel, #overlay {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+#overlay { pointer-events: none; }
+
+#blitz {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 120px rgba(255, 40, 30, 0.85);
+  opacity: 0;
+  transition: opacity 0.35s;
+}
+#blitz.an { opacity: 1; transition: opacity 0.05s; }
+
+.versteckt { display: none !important; }
+
+button {
+  font: inherit;
+  color: var(--text);
+  background: linear-gradient(180deg, #3d5b93, #2a4170);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 10px;
+  padding: 8px 14px;
+  cursor: pointer;
+  transition: transform 0.06s, filter 0.15s;
+  white-space: pre-line;
+}
+button:hover:not(:disabled) { filter: brightness(1.15); }
+button:active:not(:disabled) { transform: scale(0.97); }
+button:disabled { opacity: 0.45; cursor: not-allowed; filter: grayscale(0.5); }
+button.gross { font-size: 1.05em; padding: 11px 18px; background: linear-gradient(180deg, #e0a52a, #b87a14); border-color: rgba(255, 235, 170, 0.6); font-weight: 600; }
+button.gefahr { background: linear-gradient(180deg, #c8473a, #8e2c22); }
+button.aktiv { background: linear-gradient(180deg, #3aa85a, #26763c); border-color: rgba(200, 255, 200, 0.6); }
+
+/* ------------------------------------------------ HUD */
+#hud { position: fixed; inset: 0; pointer-events: none; }
+#hud > * { pointer-events: auto; }
+
+#rohstoffe {
+  position: absolute;
+  top: calc(8px + var(--sicher-oben));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  flex-wrap: nowrap;
+  justify-content: center;
+}
+.rohstoff {
+  background: var(--dunkel);
+  border: 1px solid var(--rand);
+  border-radius: 20px;
+  padding: 5px 11px;
+  font-weight: 600;
+  font-size: 14px;
+  white-space: nowrap;
+  text-align: center;
+  transition: background 0.3s;
+}
+.rohstoff .kap { opacity: 0.55; font-weight: 400; font-size: 12px; }
+.rohstoff.voll { background: rgba(120, 60, 20, 0.92); }
+.rohstoff.plus { background: rgba(40, 120, 60, 0.92); }
+
+#kampfInfo {
+  position: absolute;
+  top: calc(50px + var(--sicher-oben));
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(110, 24, 20, 0.88);
+  border: 1px solid rgba(255, 160, 140, 0.5);
+  border-radius: 12px;
+  padding: 6px 14px;
+  font-weight: 600;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+#aufgabe {
+  position: absolute;
+  top: calc(8px + var(--sicher-oben));
+  left: calc(8px + var(--sicher-links));
+  width: 250px;
+  background: var(--dunkel);
+  border: 1px solid var(--rand);
+  border-radius: 12px;
+  padding: 8px 12px;
+  font-size: 14px;
+}
+#aufgabe .titel { color: var(--gold); font-weight: 700; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; }
+#aufgabeText { font-weight: 600; margin-top: 2px; }
+#aufgabeHinweis { opacity: 0.75; font-size: 12px; margin-top: 3px; }
+#aufgabe.erledigt { animation: blinken 0.9s ease-out; }
+@keyframes blinken { 0% { background: rgba(60, 160, 80, 0.95); } 100% { background: var(--dunkel); } }
+
+#minikarteBox {
+  position: absolute;
+  top: calc(8px + var(--sicher-oben));
+  right: calc(8px + var(--sicher-rechts));
+  text-align: center;
+}
+#minikarte { width: 160px; height: 160px; display: block; cursor: pointer; }
+#ortInfo {
+  margin-top: 4px;
+  background: var(--dunkel);
+  border-radius: 10px;
+  padding: 3px 8px;
+  font-size: 12px;
+  display: inline-block;
+}
+#knopfMenue {
+  position: absolute;
+  top: calc(196px + var(--sicher-oben));
+  right: calc(8px + var(--sicher-rechts));
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  font-size: 20px;
+}
+
+#statusBox {
+  position: absolute;
+  left: calc(8px + var(--sicher-links));
+  bottom: calc(8px + var(--sicher-unten));
+  width: 300px;
+  background: var(--dunkel);
+  border: 1px solid var(--rand);
+  border-radius: 12px;
+  padding: 8px;
+}
+#lebenLeiste { position: relative; height: 18px; background: #3a1a1a; border-radius: 9px; overflow: hidden; }
+#lebenFuell { position: absolute; inset: 0; width: 100%; background: linear-gradient(90deg, #d83a2e, #ff7a5a); transition: width 0.2s; }
+#lebenText { position: absolute; inset: 0; text-align: center; font-size: 12px; line-height: 18px; font-weight: 600; text-shadow: 0 1px 2px #000; }
+#armee { font-size: 13px; margin: 6px 2px; min-height: 18px; }
+#befehle { display: flex; gap: 4px; }
+#befehle button { flex: 1; padding: 6px 4px; font-size: 12px; }
+
+#hinweis {
+  position: absolute;
+  bottom: calc(150px + var(--sicher-unten));
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--dunkel2);
+  border: 1px solid var(--rand);
+  border-radius: 12px;
+  padding: 8px 16px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
+#hinweis .taste {
+  display: inline-block;
+  background: var(--gold);
+  color: #2a1a00;
+  border-radius: 6px;
+  padding: 0 8px;
+  margin-right: 8px;
+  font-weight: 800;
+}
+#fortschritt {
+  position: absolute;
+  bottom: calc(125px + var(--sicher-unten));
+  left: 50%;
+  transform: translateX(-50%);
+  width: 200px;
+  height: 12px;
+  background: rgba(0, 0, 0, 0.5);
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+}
+#fortschrittFuell { height: 100%; width: 0; background: linear-gradient(90deg, #f2c230, #ffe58a); }
+
+#pcTasten {
+  position: absolute;
+  bottom: calc(8px + var(--sicher-unten));
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 12px;
+  opacity: 0.75;
+  background: rgba(0, 0, 0, 0.35);
+  padding: 4px 10px;
+  border-radius: 8px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* ------------------------------------------------ Meldungen */
+#toasts {
+  position: fixed;
+  top: calc(90px + var(--sicher-oben));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+  pointer-events: none;
+  z-index: 20;
+  width: min(92vw, 560px);
+}
+.toast {
+  background: var(--dunkel2);
+  border: 1px solid var(--rand);
+  border-radius: 12px;
+  padding: 8px 16px;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  animation: toastRein 0.25s ease-out;
+  transition: opacity 0.4s;
+}
+.toast.weg { opacity: 0; }
+@keyframes toastRein { from { transform: translateY(-10px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+#grosseMeldung {
+  position: fixed;
+  top: 28%;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  pointer-events: none;
+  z-index: 21;
+  animation: gmRein 0.4s ease-out;
+  width: min(94vw, 720px);
+}
+#gmTitel {
+  font-size: clamp(26px, 5vw, 46px);
+  font-weight: 900;
+  color: #ffe9a8;
+  text-shadow: 0 3px 0 #7a4a10, 0 6px 18px rgba(0, 0, 0, 0.6);
+  letter-spacing: 0.02em;
+}
+#gmText { margin-top: 8px; font-size: clamp(14px, 2.2vw, 18px); font-weight: 600; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9); }
+@keyframes gmRein { from { transform: translateX(-50%) scale(0.7); opacity: 0; } to { transform: translateX(-50%) scale(1); opacity: 1; } }
+
+/* ------------------------------------------------ Panel */
+#panel {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(94vw, 560px);
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--dunkel2);
+  border: 2px solid var(--rand);
+  border-radius: 16px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+  z-index: 30;
+}
+.panelKopf { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; border-bottom: 1px solid rgba(255, 255, 255, 0.12); }
+.panelKopf h2 { margin: 0; font-size: 20px; }
+#panelZu { padding: 4px 12px; font-size: 18px; }
+#panelInhalt { padding: 10px 14px 14px; overflow-y: auto; touch-action: pan-y; user-select: text; }
+#panelInhalt p { margin: 6px 0; }
+.panelZeile { display: flex; gap: 8px; flex-wrap: wrap; }
+.stufe { background: rgba(242, 194, 48, 0.2); border: 1px solid rgba(242, 194, 48, 0.5); border-radius: 8px; padding: 2px 10px; font-weight: 700; font-size: 13px; }
+.beschreibung { opacity: 0.85; }
+.wirkung { font-weight: 600; }
+.wirkung.naechste { color: #a8e6a0; }
+.grund { color: #ffb0a0; font-size: 12px; margin-top: 3px; }
+.klein { font-size: 12px; opacity: 0.85; }
+.gut { color: #a8e6a0; }
+.schlecht { color: #ffb0a0; }
+.abschnitt { margin-top: 12px; padding-top: 8px; border-top: 1px solid rgba(255, 255, 255, 0.12); }
+.abschnitt h3 { margin: 0 0 6px; font-size: 15px; color: var(--gold); }
+.knopfReihe { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+.knopfReihe button { flex: 1; min-width: 100px; }
+#panelInhalt > button.gross { width: 100%; margin-top: 6px; }
+.balken { height: 12px; background: rgba(0, 0, 0, 0.4); border-radius: 6px; overflow: hidden; margin: 6px 0 3px; }
+.balken .fuell { height: 100%; background: linear-gradient(90deg, #f2c230, #ffe58a); }
+.bauStatus { margin: 8px 0; }
+
+.bauRaster { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; margin-top: 8px; }
+.bauKarte { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; white-space: normal; }
+.bauKarte .symbol { font-size: 28px; }
+.bauKarte .name { font-weight: 700; }
+.bauKarte .kosten { font-size: 12px; }
+.bauKarte .anzahl { font-size: 11px; opacity: 0.75; }
+.bauKarte.gesperrt { opacity: 0.6; }
+
+.truppenListe { display: flex; flex-direction: column; gap: 8px; }
+.truppenKarte { display: grid; grid-template-columns: 40px 1fr auto; gap: 8px; align-items: center; background: rgba(0, 0, 0, 0.2); border-radius: 10px; padding: 8px; }
+.truppenKarte .symbol { font-size: 28px; text-align: center; }
+.truppenKarte .name { font-weight: 700; }
+.truppenKarte button { font-size: 12px; padding: 6px 8px; min-width: 96px; }
+.truppenKarte .grund { grid-column: 1 / -1; }
+.truppenKarte.gesperrt .symbol { filter: grayscale(1); }
+.schlange { margin-top: 8px; font-size: 13px; }
+.werteTabelle { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 14px; }
+.werteTabelle td { padding: 4px 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.werteTabelle td:first-child { opacity: 0.75; width: 38%; }
+
+/* ------------------------------------------------ Baumodus */
+#bauLeiste {
+  position: fixed;
+  bottom: calc(12px + var(--sicher-unten));
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--dunkel2);
+  border: 2px solid var(--rand);
+  border-radius: 14px;
+  padding: 10px 14px;
+  text-align: center;
+  z-index: 15;
+  width: min(94vw, 480px);
+}
+#bauTitel { font-weight: 700; font-size: 16px; }
+#bauStatus { font-size: 13px; margin-top: 2px; }
+#bauStatus.ok { color: var(--gruen); }
+#bauStatus.nein { color: var(--rot); }
+
+/* ------------------------------------------------ Karte */
+#kartenAnsicht {
+  position: fixed;
+  inset: 0;
+  background: rgba(10, 16, 30, 0.92);
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.kartenKopf { display: flex; gap: 16px; align-items: center; }
+.kartenKopf h2 { margin: 0; }
+#grosseKarte { border: 2px solid var(--rand); border-radius: 10px; cursor: pointer; }
+#kartenInfo { font-size: 13px; opacity: 0.85; text-align: center; padding: 0 10px; }
+
+/* ------------------------------------------------ Menüs */
+.menue {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse at center, rgba(14, 26, 56, 0.35), rgba(8, 12, 26, 0.8));
+  z-index: 40;
+}
+#dialog { z-index: 50; }
+.menueBox {
+  background: var(--dunkel2);
+  border: 2px solid var(--rand);
+  border-radius: 18px;
+  padding: 22px 26px;
+  width: min(92vw, 420px);
+  max-height: 92vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: center;
+  box-shadow: 0 12px 50px rgba(0, 0, 0, 0.6);
+  touch-action: pan-y;
+}
+.menueBox h2 { margin: 0 0 6px; }
+.logo {
+  font-size: clamp(44px, 9vw, 72px);
+  font-weight: 900;
+  margin: 0;
+  color: #ffe08a;
+  letter-spacing: 0.03em;
+  text-shadow: 0 4px 0 #9a5a12, 0 8px 0 #5a3008, 0 14px 30px rgba(0, 0, 0, 0.6);
+  font-family: Georgia, "Times New Roman", serif;
+}
+.untertitel { margin: 0 0 8px; opacity: 0.85; }
+.einstellung { display: flex; flex-direction: column; gap: 4px; text-align: left; font-weight: 600; }
+.einstellung input[type=range] { width: 100%; accent-color: var(--gold); }
+.einstellung select { font: inherit; padding: 6px; border-radius: 8px; background: #1b2a44; color: var(--text); border: 1px solid var(--rand); }
+textarea {
+  width: 100%;
+  height: 140px;
+  font-family: ui-monospace, monospace;
+  font-size: 11px;
+  background: #0f1830;
+  color: var(--text);
+  border: 1px solid var(--rand);
+  border-radius: 8px;
+  padding: 8px;
+  resize: vertical;
+  user-select: text;
+  -webkit-user-select: text;
+  touch-action: auto;
+}
+.fehler { color: var(--rot); font-weight: 600; font-size: 13px; }
+.hilfeTabelle { text-align: left; font-size: 14px; border-collapse: collapse; width: 100%; }
+.hilfeTabelle td { padding: 4px 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
+.hilfeTabelle td:first-child { font-weight: 700; color: var(--gold); white-space: nowrap; }
+
+#ladeAnzeige {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  background: radial-gradient(ellipse at center, #22406e, #0e1a38);
+  z-index: 60;
+  text-align: center;
+  padding: 20px;
+}
+#ladeText { font-size: 16px; opacity: 0.9; max-width: 520px; line-height: 1.5; }
+#fehlerAnzeige {
+  position: fixed;
+  left: 8px;
+  bottom: 8px;
+  max-width: 60vw;
+  background: rgba(120, 20, 20, 0.9);
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  z-index: 70;
+  user-select: text;
+}
+
+/* ------------------------------------------------ Handy */
+#mobil { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+#joystick {
+  position: absolute;
+  width: 120px;
+  height: 120px;
+  margin: -60px 0 0 -60px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  display: none;
+}
+#joystick.aktiv { display: block; }
+#joystickKnopf {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.55);
+  transform: translate(-50%, -50%);
+}
+#joystickHinweis {
+  position: absolute;
+  left: calc(20px + var(--sicher-links));
+  bottom: calc(40px + var(--sicher-unten));
+  font-size: 12px;
+  opacity: 0.55;
+  background: rgba(0, 0, 0, 0.3);
+  padding: 4px 8px;
+  border-radius: 8px;
+}
+#mobilKnoepfe {
+  position: absolute;
+  right: calc(12px + var(--sicher-rechts));
+  bottom: calc(16px + var(--sicher-unten));
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 12px;
+  align-items: end;
+  justify-items: center;
+  pointer-events: auto;
+}
+.mk {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  padding: 0;
+  font-size: 26px;
+  background: rgba(30, 46, 80, 0.75);
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  touch-action: none;
+}
+.mk.gross { width: 84px; height: 84px; font-size: 36px; background: rgba(184, 122, 20, 0.8); border-color: rgba(255, 235, 170, 0.7); }
+.mk.an { background: rgba(58, 168, 90, 0.85); }
+.mk.leuchten { animation: leuchten 1s infinite; }
+@keyframes leuchten { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 220, 120, 0.7); } 50% { box-shadow: 0 0 0 10px rgba(255, 220, 120, 0); } }
+
+body.mobil .pc { display: none; }
+body.mobil #pcTasten { display: none; }
+body.mobil #statusBox {
+  bottom: auto;
+  top: calc(var(--aufgabe-unten, 118px) + 8px);
+  width: 230px;
+  padding: 6px;
+}
+body.mobil #befehle button { padding: 8px 2px; font-size: 11px; }
+body.mobil #aufgabe { width: 230px; font-size: 13px; }
+body.mobil #minikarte { width: 120px; height: 120px; }
+body.mobil #knopfMenue { top: calc(160px + var(--sicher-oben)); }
+body.mobil #rohstoffe { gap: 4px; }
+body.mobil .rohstoff { font-size: 12px; padding: 3px 7px; min-width: 0; }
+body.mobil #hinweis { bottom: calc(210px + var(--sicher-unten)); }
+body.mobil #fortschritt { bottom: calc(190px + var(--sicher-unten)); }
+body.mobil #bauLeiste { bottom: auto; top: calc(8px + var(--sicher-oben)); }
+body:not(.mobil) #mobil { display: none !important; }
+
+@media (max-width: 1180px) {
+  .rohstoff .kap { display: none; }
+}
+@media (max-width: 760px) {
+  #rohstoffe { max-width: 100vw; top: auto; bottom: calc(4px + var(--sicher-unten)); left: 8px; transform: none; justify-content: flex-start; }
+  #aufgabe, body.mobil #aufgabe { width: 190px; font-size: 12px; padding: 6px 8px; }
+  #statusBox { width: 230px; }
+  #kampfInfo { font-size: 12px; white-space: normal; width: 90vw; text-align: center; top: calc(100px + var(--sicher-oben)); }
+  #pcTasten { display: none; }
+}
+
+/* Handy hochkant: Rohstoffe als eigene Zeile ganz oben, darunter Aufgabe und Minikarte */
+@media (max-aspect-ratio: 1/1) {
+  body.mobil #rohstoffe {
+    top: calc(4px + var(--sicher-oben));
+    bottom: auto;
+    left: calc(6px + var(--sicher-links));
+    right: calc(6px + var(--sicher-rechts));
+    transform: none;
+    max-width: none;
+    justify-content: center;
+  }
+  body.mobil .rohstoff { flex: 1 1 0; justify-content: center; max-width: 96px; }
+  body.mobil #aufgabe { top: calc(40px + var(--sicher-oben)); width: calc(100vw - 150px); max-width: 280px; }
+  body.mobil #minikarteBox { top: calc(40px + var(--sicher-oben)); }
+  body.mobil #minikarte { width: 110px; height: 110px; }
+  body.mobil #knopfMenue { top: calc(186px + var(--sicher-oben)); }
+  body.mobil #hinweis { bottom: calc(292px + var(--sicher-unten)); }
+  body.mobil #fortschritt { bottom: calc(274px + var(--sicher-unten)); }
+  body.mobil #kampfInfo { top: auto; bottom: calc(330px + var(--sicher-unten)); }
+  body.mobil #toasts { top: calc(var(--aufgabe-unten, 118px) + 132px); }
+  body.mobil #grosseMeldung { top: 42%; }
+}
+
+/* Handy quer: Anzeigen oben links, Hinweise unten in der Mitte, Knöpfe in drei Spalten */
+@media (max-height: 500px) and (min-aspect-ratio: 1/1) {
+  body.mobil #rohstoffe {
+    top: calc(6px + var(--sicher-oben));
+    bottom: auto;
+    left: calc(216px + var(--sicher-links));
+    right: calc(118px + var(--sicher-rechts));
+    transform: none;
+    max-width: none;
+    justify-content: center;
+  }
+  body.mobil #joystickHinweis { display: none; }
+  body.mobil #aufgabe { width: 200px; }
+  body.mobil #aufgabeHinweis { display: none; }
+  body.mobil #minikarte { width: 100px; height: 100px; }
+  body.mobil #knopfMenue { top: calc(140px + var(--sicher-oben)); }
+  #mobilKnoepfe {
+    grid-template-columns: repeat(3, auto);
+    grid-template-areas: "karte bauen rennen" ". aktion angriff";
+  }
+  #mobilKnoepfe [data-m=karte] { grid-area: karte; }
+  #mobilKnoepfe [data-m=bauen] { grid-area: bauen; }
+  #mobilKnoepfe [data-m=rennen] { grid-area: rennen; }
+  #mobilKnoepfe [data-m=aktion] { grid-area: aktion; }
+  #mobilKnoepfe [data-m=angriff] { grid-area: angriff; }
+  .mk { width: 52px; height: 52px; font-size: 22px; }
+  .mk.gross { width: 72px; height: 72px; font-size: 30px; }
+  #toasts { top: calc(50px + var(--sicher-oben)); }
+  body.mobil #grosseMeldung { top: 46%; width: min(62vw, 560px); }
+  body.mobil #gmTitel { font-size: 28px; }
+  body.mobil #hinweis { bottom: calc(34px + var(--sicher-unten)); }
+  body.mobil #fortschritt { bottom: calc(14px + var(--sicher-unten)); }
+  body.mobil #kampfInfo { top: calc(46px + var(--sicher-oben)); width: 46vw; }
+}

@@ -1,0 +1,173 @@
+// Geräusche und Musik, komplett mit der Web Audio API erzeugt.
+
+export function erstelleSound(G) {
+  let ctx = null;
+  let master = null, sfx = null, musik = null;
+  let rauschPuffer = null;
+  let kampfModus = false;
+  let musikTimer = null;
+  let naechsteNote = 0;
+  let schritt = 0;
+  let melodieTon = 4;
+  const letzteZeit = {};
+
+  function init() {
+    if (ctx) {
+      if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+      return;
+    }
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      ctx = new AC();
+      master = ctx.createGain();
+      sfx = ctx.createGain();
+      musik = ctx.createGain();
+      sfx.connect(master);
+      musik.connect(master);
+      master.connect(ctx.destination);
+      rauschPuffer = ctx.createBuffer(1, ctx.sampleRate * 1, ctx.sampleRate);
+      const d = rauschPuffer.getChannelData(0);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      setzeLautstaerke();
+      starteMusik();
+    } catch (e) {
+      console.warn('Kein Ton verfügbar:', e);
+      ctx = null;
+    }
+  }
+
+  function setzeLautstaerke() {
+    if (!ctx) return;
+    const e = G.einstellungen;
+    master.gain.value = e.lautstaerke ?? 0.8;
+    musik.gain.value = (e.musik ?? 0.5) * 0.35;
+    sfx.gain.value = 0.9;
+  }
+
+  function ton(freq, dauer, typ = 'sine', laut = 0.3, start = 0, freqEnde = null, ziel = sfx, attack = 0.005) {
+    const t = ctx.currentTime + start;
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = typ;
+    o.frequency.setValueAtTime(freq, t);
+    if (freqEnde) o.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnde), t + dauer);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(laut, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dauer);
+    o.connect(g);
+    g.connect(ziel);
+    o.start(t);
+    o.stop(t + dauer + 0.05);
+  }
+
+  function rauschen(dauer, laut, freq, typ = 'bandpass', start = 0, freqEnde = null, ziel = sfx) {
+    const t = ctx.currentTime + start;
+    const q = ctx.createBufferSource();
+    q.buffer = rauschPuffer;
+    const f = ctx.createBiquadFilter();
+    f.type = typ;
+    f.frequency.setValueAtTime(freq, t);
+    if (freqEnde) f.frequency.exponentialRampToValueAtTime(freqEnde, t + dauer);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(laut, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dauer);
+    q.connect(f);
+    f.connect(g);
+    g.connect(ziel);
+    q.start(t, Math.random() * 0.5);
+    q.stop(t + dauer + 0.05);
+  }
+
+  const arpeggio = (noten, abstand, typ = 'triangle', laut = 0.18, dauer = 0.25) =>
+    noten.forEach((n, i) => ton(n, dauer, typ, laut, i * abstand));
+
+  const KLAENGE = {
+    klick: () => ton(720, 0.05, 'square', 0.05),
+    schwung: () => rauschen(0.16, 0.18, 900, 'bandpass', 0, 2600),
+    treffer: () => { ton(170, 0.12, 'square', 0.12, 0, 70); rauschen(0.07, 0.18, 2500, 'highpass'); },
+    hacken: () => { ton(240, 0.09, 'triangle', 0.3, 0, 120); rauschen(0.06, 0.25, 1600); },
+    stein: () => { ton(950, 0.06, 'square', 0.08, 0, 520); rauschen(0.08, 0.22, 3800, 'highpass'); },
+    pfluecken: () => ton(620, 0.08, 'sine', 0.15, 0, 900),
+    muenze: () => arpeggio([988, 1319], 0.07, 'square', 0.06, 0.15),
+    bauen: () => { ton(120, 0.16, 'sine', 0.45, 0, 60); ton(120, 0.16, 'sine', 0.4, 0.16, 60); rauschen(0.1, 0.2, 700, 'lowpass', 0); },
+    fertig: () => arpeggio([523, 659, 784, 1047], 0.08, 'triangle', 0.2, 0.3),
+    fehler: () => { ton(200, 0.14, 'sawtooth', 0.08); ton(150, 0.2, 'sawtooth', 0.08, 0.12); },
+    tor: () => { ton(85, 0.28, 'sine', 0.55, 0, 40); rauschen(0.22, 0.3, 500, 'lowpass'); },
+    torKaputt: () => { rauschen(0.9, 0.55, 900, 'lowpass', 0, 120); ton(70, 0.7, 'sine', 0.6, 0, 30); },
+    bogen: () => { rauschen(0.12, 0.1, 3200, 'bandpass', 0, 1500); ton(420, 0.05, 'triangle', 0.05); },
+    horn: () => { ton(196, 0.7, 'sawtooth', 0.08, 0, null, sfx, 0.08); ton(294, 0.7, 'sawtooth', 0.06, 0.05, null, sfx, 0.08); },
+    sieg: () => arpeggio([523, 659, 784, 1047, 784, 1047, 1319], 0.12, 'square', 0.08, 0.35),
+    niederlage: () => arpeggio([392, 349, 311, 262], 0.22, 'triangle', 0.2, 0.45),
+    entdeckt: () => arpeggio([659, 880, 1175], 0.1, 'sine', 0.2, 0.5),
+    truhe: () => arpeggio([784, 988, 1175, 1568, 1976], 0.06, 'triangle', 0.15, 0.25),
+    truppe: () => arpeggio([392, 523], 0.1, 'square', 0.07, 0.2),
+    feindTot: () => ton(320, 0.25, 'square', 0.07, 0, 90),
+    truppeTot: () => ton(220, 0.35, 'triangle', 0.12, 0, 70),
+    schlag: () => { ton(95, 0.35, 'sine', 0.55, 0, 35); rauschen(0.2, 0.25, 400, 'lowpass'); },
+    abriss: () => rauschen(0.6, 0.4, 1200, 'lowpass', 0, 150),
+    erfolg: () => arpeggio([587, 740, 880], 0.08, 'triangle', 0.18, 0.3),
+  };
+
+  // ------------------------------------------------------------ Musik
+  const DUR = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21];
+  const MOLL = [0, 3, 5, 7, 10, 12, 15, 17, 19, 22];
+  const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
+  const FRIEDEN = [48, 43, 45, 41];
+  const KAMPF = [45, 41, 43, 40];
+
+  function starteMusik() {
+    if (musikTimer) return;
+    naechsteNote = ctx.currentTime + 0.2;
+    musikTimer = setInterval(planeMusik, 100);
+  }
+
+  function planeMusik() {
+    if (!ctx || ctx.state !== 'running') return;
+    const bpm = kampfModus ? 132 : 88;
+    const achtel = 60 / bpm / 2;
+    while (naechsteNote < ctx.currentTime + 0.35) {
+      const start = naechsteNote - ctx.currentTime;
+      const takt = Math.floor(schritt / 8) % 4;
+      const imTakt = schritt % 8;
+      const folge = kampfModus ? KAMPF : FRIEDEN;
+      const tonart = kampfModus ? MOLL : DUR;
+      const grund = folge[takt];
+      if (imTakt === 0) {
+        ton(midi(grund - 12), achtel * 7, 'triangle', 0.32, start, null, musik, 0.02);
+        for (const i of [0, 2, 4]) ton(midi(grund + 12 + [0, 4, 7][i / 2] - (kampfModus && i === 2 ? 1 : 0)), achtel * 7.5, 'sine', 0.05, start, null, musik, 0.2);
+      }
+      if (imTakt === 4) ton(midi(grund - 5), achtel * 3, 'triangle', 0.2, start, null, musik, 0.02);
+      const wahrsch = kampfModus ? 0.7 : 0.45;
+      if (Math.random() < wahrsch && (imTakt % 2 === 0 || kampfModus)) {
+        melodieTon = Math.max(0, Math.min(tonart.length - 1, melodieTon + Math.floor(Math.random() * 5) - 2));
+        ton(midi(60 + (grund % 12) + tonart[melodieTon]), achtel * (kampfModus ? 0.9 : 1.8), kampfModus ? 'square' : 'triangle', kampfModus ? 0.05 : 0.1, start, null, musik, 0.01);
+      }
+      if (kampfModus) {
+        if (imTakt % 4 === 0) ton(110, 0.15, 'sine', 0.5, start, 45, musik);
+        if (imTakt % 4 === 2) rauschen(0.08, 0.15, 3000, 'highpass', start, null, musik);
+      }
+      naechsteNote += achtel;
+      schritt++;
+    }
+  }
+
+  return {
+    init,
+    setzeLautstaerke,
+    spiele(name) {
+      if (!ctx || ctx.state !== 'running' || !KLAENGE[name]) return;
+      const jetzt = performance.now();
+      if (letzteZeit[name] && jetzt - letzteZeit[name] < 45) return;
+      letzteZeit[name] = jetzt;
+      try {
+        KLAENGE[name]();
+      } catch (e) {
+        // Ein einzelner Ton darf das Spiel nie anhalten
+      }
+    },
+    kampfMusik(an) {
+      kampfModus = !!an;
+    },
+  };
+}

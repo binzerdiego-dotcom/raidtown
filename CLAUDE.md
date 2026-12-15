@@ -10,13 +10,20 @@ An diesem Repository arbeiten zwei Personen mit eigenen Claude-Accounts. Diese D
 
 Nach jeder Änderung aktualisieren: erledigte Schritte abhaken, Offenes ehrlich notieren.
 
-- [ ] 1. Insel, Figur, Kamera, Steuerung
-- [ ] 2. Rohstoffe und Dorfbau mit Upgrades
-- [ ] 3. Karte mit Nebel und Erkundung
-- [ ] 4. Truppen, Burgen und Kampf
-- [ ] 5. Speichern, Tutorial, Sound, Feinschliff
+- [x] 1. Insel, Figur, Kamera, Steuerung
+- [x] 2. Rohstoffe und Dorfbau mit Upgrades
+- [x] 3. Karte mit Nebel und Erkundung
+- [x] 4. Truppen, Burgen und Kampf
+- [x] 5. Speichern, Tutorial, Sound, Feinschliff
 
-Offen oder bekannte Fehler: noch kein Spielcode vorhanden.
+Alle fünf Schritte sind spielbar. Geprüft wurde automatisiert mit Playwright in Chromium (Software-Rendering, ohne Grafikkarte): Start, Tutorial komplett, alle 46 Gebäudestufen, alle 5 Burgen besiegt, Lager, Truhen, Rückzug, Niederlage, Speichern, Laden, Export, Import, alter und kaputter Spielstand, Handy-Bedienung im Pixel-7-Emulator hoch und quer. Keine Fehler in der Konsole.
+
+Offen oder bekannte Fehler:
+- Nicht auf echten Geräten getestet: kein echtes Handy, kein Firefox, kein Safari. Die Bildrate wurde nur im Software-Rendering gemessen (etwa 12 FPS, ohne Grafikkarte), nicht am Laptop oder Handy.
+- Keine echte Wegfindung: Truppen und Gegner laufen direkt aufs Ziel zu und können kurz an Bäumen oder Felsen hängen. Wer zu weit zurückfällt, wird zum Spieler versetzt.
+- Bäume zwischen Kamera und Figur werden ausgeblendet, ihre Kollision bleibt aber bestehen.
+- Balance nur mit automatisierten Kämpfen geprüft (Werte in `CONFIG.burgen` und `CONFIG.truppen`). Die Zeiten "erstes Gebäude nach 1 Minute" und "erste Burg nach 10 Minuten" sind geschätzt, nicht mit echten Spielern gemessen.
+- Abriss lässt sich nicht rückgängig machen (die Hälfte der Kosten kommt zurück).
 
 ## Zusammenarbeit
 
@@ -41,7 +48,7 @@ Offen oder bekannte Fehler: noch kein Spielcode vorhanden.
 - Ziel: 60 FPS am Laptop, 30 am Handy. InstancedMesh für Bäume, Steine und Gras, weit entfernte Objekte ausblenden.
 - Spielstand automatisch in localStorage, mit try/catch und Versionsnummer. Dazu Export und Import als Text.
 
-### Geplante Dateien
+### Dateien
 
 | Datei | Inhalt |
 | --- | --- |
@@ -57,6 +64,14 @@ Offen oder bekannte Fehler: noch kein Spielcode vorhanden.
 | `js/ui.js` | Menüs, Anzeigen, Tutorial |
 | `js/speichern.js` | Laden, Speichern, Export, Import |
 | `js/sound.js` | Geräusche und Musik |
+| `js/modelle.js` | alle Modelle aus einfachen Formen (Gebäude je Stufe, Figuren, Burgen, Pflanzen) |
+| `js/hilfe.js` | kleine Hilfsfunktionen (Zufall mit Startwert, Rauschen, Texte) |
+
+### Hinweise für Änderungen
+
+- Neues Gebiet: einen Eintrag in `REGIONS` (`js/regions.js`) anhängen, die Kommentare dort erklären die Felder. Burgen brauchen eine neue, eindeutige `id`. Die Insel wird aus dem festen Startwert erzeugt, das Dorf in der Mitte bleibt unverändert. Freier Platz für ein weiteres Gebiet liegt etwa bei x -165, z 150 mit Radius 110 (dort getestet: alter Spielstand lädt, Dorf und eroberte Burgen bleiben erhalten).
+- Spielstand: `CONFIG.version` erhöhen und in `js/speichern.js` einen Eintrag in `MIGRATIONEN` ergänzen, wenn sich der Aufbau des Spielstands ändert. `ergaenze()` füllt fehlende Felder auf und lässt unbekannte Burgen stehen.
+- Zum Untersuchen im Browser: `window.__G` enthält den ganzen Spielzustand.
 
 ## Spieldesign
 

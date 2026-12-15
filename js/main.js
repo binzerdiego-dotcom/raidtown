@@ -1,0 +1,313 @@
+// Start und Spielschleife. Hier werden alle Teile verbunden.
+import * as THREE from 'three';
+import { CONFIG, ROHSTOFFE, ROHSTOFF_SYMBOL } from './config.js';
+import { erstelleWelt } from './welt.js';
+import { erstelleSpieler } from './spieler.js';
+import { erstelleDorf } from './dorf.js';
+import { erstelleKampf } from './kampf.js';
+import { erstelleKarte } from './karte.js';
+import { erstelleUI } from './ui.js';
+import { erstelleSound } from './sound.js';
+import { erstelleSpeicher, standardZustand, ladeEinstellungen } from './speichern.js';
+
+window.__raidtownGestartet = true;
+
+const ladeText = document.getElementById('ladeText');
+const fehlerAnzeige = document.getElementById('fehlerAnzeige');
+
+function zeigeFehler(text) {
+  fehlerAnzeige.textContent = `Fehler: ${text}`;
+  fehlerAnzeige.classList.remove('versteckt');
+  clearTimeout(zeigeFehler.t);
+  zeigeFehler.t = setTimeout(() => fehlerAnzeige.classList.add('versteckt'), 8000);
+}
+window.addEventListener('error', (e) => zeigeFehler(e.message || 'Unbekannter Fehler'));
+window.addEventListener('unhandledrejection', (e) => zeigeFehler(String(e.reason?.message || e.reason)));
+
+const istMobil = (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) || (navigator.maxTouchPoints > 0 && !window.matchMedia('(pointer: fine)').matches);
+if (istMobil) document.body.classList.add('mobil');
+
+const G = {
+  zeitGesamt: 0,
+  modus: 'laden',
+  state: standardZustand(),
+  istMobil,
+  einstellungen: ladeEinstellungen(),
+};
+// Für Fehlersuche in der Browser-Konsole
+window.__G = G;
+let hatteEinstellungen = false;
+try { hatteEinstellungen = !!localStorage.getItem(CONFIG.einstellungenSchluessel); } catch (e) { hatteEinstellungen = false; }
+if (!hatteEinstellungen && istMobil) G.einstellungen.qualitaet = 'niedrig';
+
+// ------------------------------------------------------------ Renderer
+const canvas = document.getElementById('spiel');
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: !istMobil, powerPreference: 'high-performance' });
+} catch (e) {
+  ladeText.textContent = 'Dein Browser unterstützt kein WebGL. Raidtown braucht WebGL, um zu laufen.';
+  throw e;
+}
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.setSize(window.innerWidth, window.innerHeight);
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.3, 480);
+// Hochkant wird der Blickwinkel grösser, sonst sieht man seitlich fast nichts
+function passeKameraAn() {
+  const seiten = window.innerWidth / window.innerHeight;
+  camera.aspect = seiten;
+  camera.fov = seiten >= 1 ? 60 : Math.min(80, (2 * Math.atan(Math.tan(Math.PI / 6) / Math.sqrt(seiten)) * 180) / Math.PI);
+  camera.updateProjectionMatrix();
+}
+passeKameraAn();
+G.renderer = renderer;
+G.scene = scene;
+G.camera = camera;
+
+// ------------------------------------------------------------ Gemeinsame Funktionen
+G.kannBezahlen = (kosten) => Object.keys(kosten).every((r) => G.state.rohstoffe[r] >= kosten[r]);
+G.bezahle = (kosten) => {
+  for (const r of Object.keys(kosten)) G.state.rohstoffe[r] = Math.max(0, G.state.rohstoffe[r] - kosten[r]);
+};
+// Fügt Rohstoffe hinzu (bis zur Lagergrenze) und gibt zurück, was wirklich dazukam
+// Beute (Burgen, Truhen, Lager, Abriss) darf über das Lagerlimit gehen, Sammeln nicht.
+G.rohstoffHinzu = (menge, x, y, z, beute = false) => {
+  const kap = beute ? Infinity : G.dorf.lagerKapazitaet();
+  const erhalten = {};
+  let voll = false;
+  let i = 0;
+  for (const r of Object.keys(menge)) {
+    if (!ROHSTOFFE.includes(r) || !(menge[r] > 0)) continue;
+    const vorher = G.state.rohstoffe[r];
+    const neu = Math.min(kap, vorher + menge[r]);
+    G.state.rohstoffe[r] = Math.max(vorher, neu);
+    erhalten[r] = Math.max(0, Math.round(G.state.rohstoffe[r] - vorher));
+    if (erhalten[r] < menge[r]) voll = true;
+    if (erhalten[r] > 0) {
+      G.ui.blitzRohstoff(r);
+      if (x !== undefined) G.ui.schwebeText(x, y + i * 0.6, z, `+${erhalten[r]} ${ROHSTOFF_SYMBOL[r]}`, '#fff3b0');
+      i++;
+    }
+  }
+  if (voll) G.ui.toast('📦 Lager voll! Baue ein Lager oder baue das Rathaus aus.', 2.5);
+  if (i > 0) G.sound.spiele('muenze');
+  G.pruefeTutorial();
+  return erhalten;
+};
+
+// Meshes, durch die die Kamera nicht hindurchschauen soll
+G.kameraHindernisse = (pos) => {
+  const liste = [];
+  for (const b of G.kampf.burgen) {
+    if (Math.hypot(pos.x - b.x, pos.z - b.z) > b.hs + 30) continue;
+    liste.push(b.mauernMesh);
+    if (b.torMesh.visible) liste.push(b.torMesh);
+  }
+  if (Math.abs(pos.x) < 75 && Math.abs(pos.z) < 75) for (const m of G.dorf.meshes()) liste.push(m);
+  return liste;
+};
+
+G.kollision = (pos, r) => {
+  G.welt.kollision(pos, r);
+  G.dorf.kollision(pos, r);
+  G.kampf.kollision(pos, r);
+};
+
+G.setzeQualitaet = (q) => {
+  const pr = Math.min(window.devicePixelRatio || 1, CONFIG.welt.pixelRatio[q] ?? 1.25);
+  renderer.setPixelRatio(pr);
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  G.welt.setzeQualitaet(q);
+  camera.far = 480;
+  camera.updateProjectionMatrix();
+};
+
+// Prüft, ob die aktuelle Tutorial-Aufgabe erledigt ist (auch mehrere hintereinander)
+G.pruefeTutorial = () => {
+  if (!G.ui || !G.kampf || G.modus === 'laden') return;
+  const st = G.state;
+  let weiter = true;
+  while (weiter && st.tutorial < CONFIG.tutorial.length) {
+    const s = CONFIG.tutorial[st.tutorial];
+    let fertig = false;
+    if (s.id === 'holz') fertig = st.gesammelt.holz >= s.ziel;
+    if (s.id === 'haus') fertig = st.gebaeude.some((b) => b.typ === 'haus' && b.stufe > 0);
+    if (s.id === 'truppe') fertig = Object.values(st.armee).some((n) => n > 0);
+    if (s.id === 'burg') fertig = G.kampf.burgen.some((b) => b.entdeckt);
+    if (s.id === 'angriff') fertig = G.kampf.burgen.some((b) => b.erobert);
+    if (fertig) {
+      st.tutorial++;
+      G.ui.aufgabeErledigt();
+      if (st.tutorial < CONFIG.tutorial.length) {
+        G.ui.toast(`✅ Aufgabe erledigt! Neu: ${CONFIG.tutorial[st.tutorial].text}`, 4);
+      } else {
+        G.ui.toast('🎉 Tutorial geschafft! Erobere jetzt alle Burgen der Insel.', 5);
+      }
+      G.sound.spiele('erfolg');
+    } else {
+      weiter = false;
+    }
+  }
+  G.ui.aktualisiereAufgabe();
+};
+
+G.speichern = () => {
+  if (G.modus !== 'spiel' && G.modus !== 'pause') return false;
+  G.spieler.speichern(G.state);
+  G.kampf.speichern(G.state);
+  G.karte.speichern(G.state);
+  G.state.zeit = G.welt.zeit;
+  return G.speicher.speichern(G.state);
+};
+
+// ------------------------------------------------------------ Interaktion
+let interaktionTimer = 0;
+G.interaktion = null;
+function sucheInteraktion() {
+  const p = G.spieler.pos;
+  const kandidaten = [G.karte.interaktion(p), G.welt.interaktion(p), G.dorf.interaktion(p), G.kampf.interaktion(p)].filter(Boolean);
+  kandidaten.sort((a, b) => a.dist - b.dist);
+  G.interaktion = G.spieler.tot ? null : kandidaten[0] || null;
+}
+G.interagiere = () => {
+  if (G.modus !== 'spiel' || G.ui.blockiert() || G.dorf.bauModus || G.spieler.tot) return;
+  sucheInteraktion();
+  if (G.interaktion) G.interaktion.aktion();
+};
+
+// ------------------------------------------------------------ Spiel starten und beenden
+G.starteSpiel = (zustand) => {
+  G.ui.schliessePanel();
+  G.dorf.abbrechen();
+  G.karte.schliesse();
+  G.state = zustand;
+  G.modus = 'spiel';
+  G.welt.zeit = zustand.zeit;
+  G.dorf.laden(zustand);
+  G.spieler.laden(zustand);
+  G.kampf.laden(zustand);
+  G.karte.laden(zustand);
+  G.dorf.produziere(true);
+  G.ui._letztesGebiet = undefined;
+  G.ui.zeigeHud();
+  G.ui.aktualisiereAufgabe();
+  G.pruefeTutorial();
+  G.speichern();
+  G.sound.init();
+};
+G.neuesSpiel = () => {
+  G.starteSpiel(standardZustand());
+  G.ui.grosseMeldung('Willkommen in Raidtown!', G.istMobil
+    ? 'Links wischen zum Laufen, rechts für die Kamera. Sammle zuerst Holz an den Bäumen rund ums Dorf.'
+    : 'WASD zum Laufen, Klick ins Bild für die Maus-Kamera. Sammle zuerst Holz an den Bäumen rund ums Dorf.');
+};
+G.fortsetzen = () => {
+  const z = G.speicher.laden();
+  if (!z) {
+    G.ui.toast('Der Spielstand konnte nicht geladen werden.');
+    return;
+  }
+  G.starteSpiel(z);
+};
+G.zumMenue = () => {
+  G.speichern();
+  G.spieler.loeseZeiger();
+  G.dorf.abbrechen();
+  G.ui.schliessePanel();
+  G.karte.schliesse();
+  G.modus = 'menue';
+  G.sound.kampfMusik(false);
+  G.ui.zeigeStartMenue();
+};
+
+// ------------------------------------------------------------ Aufbau
+function aufbauen() {
+  G.sound = erstelleSound(G);
+  G.speicher = erstelleSpeicher();
+  G.welt = erstelleWelt(G);
+  G.ui = erstelleUI(G);
+  G.spieler = erstelleSpieler(G);
+  G.dorf = erstelleDorf(G);
+  G.kampf = erstelleKampf(G);
+  G.karte = erstelleKarte(G);
+  G.setzeQualitaet(G.einstellungen.qualitaet);
+
+  // Hintergrund fürs Menü: das Dorf mit Rathaus
+  G.dorf.laden(G.state);
+  G.kampf.laden(G.state);
+  G.karte.laden(G.state);
+  G.spieler.laden(G.state);
+  G.modus = 'menue';
+  G.ui.zeigeStartMenue();
+  document.getElementById('ladeAnzeige').classList.add('versteckt');
+}
+
+window.addEventListener('resize', () => {
+  passeKameraAn();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  G.ui.groesseAnpassen();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) G.speichern();
+});
+window.addEventListener('pagehide', () => G.speichern());
+
+// ------------------------------------------------------------ Spielschleife
+const uhr = new THREE.Clock();
+const menueZiel = new THREE.Vector3();
+let speicherTimer = CONFIG.autoSpeichernAlle;
+let menueWinkel = 0.6;
+
+function schleife() {
+  requestAnimationFrame(schleife);
+  const dt = Math.min(0.1, uhr.getDelta());
+  try {
+    if (G.modus === 'spiel') {
+      G.zeitGesamt += dt;
+      G.spieler.update(dt);
+      G.dorf.update(dt);
+      G.kampf.update(dt);
+      G.karte.update(dt);
+      G.welt.update(dt, G.spieler.pos);
+      interaktionTimer -= dt;
+      if (interaktionTimer <= 0) {
+        interaktionTimer = 0.15;
+        sucheInteraktion();
+      }
+      G.ui.zeigeHinweis(G.interaktion);
+      speicherTimer -= dt;
+      if (speicherTimer <= 0) {
+        speicherTimer = CONFIG.autoSpeichernAlle;
+        G.speichern();
+      }
+    } else if (G.modus === 'pause') {
+      G.dorf.update(0);
+      G.welt.update(dt * 0.2, G.spieler.pos);
+    } else if (G.modus === 'menue') {
+      menueWinkel += dt * 0.05;
+      menueZiel.set(0, 3, 0);
+      camera.position.set(Math.sin(menueWinkel) * 70, 38, Math.cos(menueWinkel) * 70);
+      camera.lookAt(menueZiel);
+      G.welt.update(dt, menueZiel);
+    }
+    G.ui.update(dt);
+  } catch (e) {
+    console.error(e);
+    zeigeFehler(e.message);
+  }
+  renderer.render(scene, camera);
+}
+
+ladeText.textContent = 'Die Insel wird erschaffen …';
+setTimeout(() => {
+  try {
+    aufbauen();
+  } catch (e) {
+    console.error(e);
+    ladeText.textContent = `Fehler beim Start: ${e.message}`;
+    return;
+  }
+  schleife();
+}, 30);
