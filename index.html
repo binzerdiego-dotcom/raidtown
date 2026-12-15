@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Raidtown</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="spiel"></div>
+
+  <div id="hud" class="versteckt">
+    <div id="gebiet"></div>
+    <div id="uhr"></div>
+    <div id="maushinweis">Klicken, um die Kamera mit der Maus zu steuern</div>
+    <div id="hilfe">
+      <b>WASD</b> laufen · <b>Shift</b> rennen · <b>Leertaste</b> springen ·
+      <b>Maus</b> Kamera · <b>Mausrad</b> Zoom · <b>Esc</b> Maus freigeben · <b>H</b> Hilfe aus
+    </div>
+  </div>
+
+  <div id="touchSteuerung">
+    <div id="joystickZone"></div>
+    <div id="joystick"><div id="joystickKnopf"></div></div>
+    <div id="touchKnoepfe">
+      <button id="knopfZoomRein" class="klein" aria-label="Näher heran">+</button>
+      <button id="knopfZoomRaus" class="klein" aria-label="Weiter weg">−</button>
+      <button id="knopfRennen">Rennen</button>
+      <button id="knopfSpringen">Springen</button>
+    </div>
+  </div>
+
+  <div id="startbildschirm">
+    <div class="karte">
+      <h1>Raidtown</h1>
+      <p class="untertitel">Baue dein Dorf, erkunde die Insel, erobere Burgen.</p>
+      <div id="ladebalken"><div id="ladebalkenFuellung"></div></div>
+      <button id="knopfStart" disabled>Lade Spiel …</button>
+      <p id="fehlerText"></p>
+      <div class="steuerung pc">
+        <span><b>WASD</b> laufen</span><span><b>Shift</b> rennen</span><span><b>Leertaste</b> springen</span>
+        <span><b>Maus</b> Kamera</span><span><b>Mausrad</b> Zoom</span>
+      </div>
+      <div class="steuerung handy">
+        <span><b>Links</b> Joystick zum Laufen</span><span><b>Rechts</b> wischen für die Kamera</span>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Hinweis, falls die Module nicht laden (z. B. Datei per Doppelklick geöffnet oder offline)
+    setTimeout(function () {
+      if (window.raidtownGeladen) return;
+      var knopf = document.getElementById('knopfStart');
+      knopf.textContent = 'Laden fehlgeschlagen';
+      document.getElementById('fehlerText').textContent = location.protocol === 'file:'
+        ? 'Bitte über einen Webserver starten, z. B. mit "python3 -m http.server".'
+        : 'Three.js konnte nicht geladen werden. Bitte Internetverbindung prüfen und neu laden.';
+    }, 15000);
+  </script>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

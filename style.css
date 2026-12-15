@@ -1,0 +1,333 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0d1a2b;
+  font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif;
+  color: #fff;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
+}
+
+#spiel,
+#spiel canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.versteckt {
+  display: none !important;
+}
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+}
+
+/* ---------- Startbildschirm ---------- */
+
+#startbildschirm {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(180deg, rgba(13, 26, 43, 0.55), rgba(13, 26, 43, 0.85));
+  z-index: 20;
+  padding: 20px;
+}
+
+#startbildschirm .karte {
+  width: min(460px, 100%);
+  text-align: center;
+  padding: 32px 28px;
+  border-radius: 22px;
+  background: rgba(20, 38, 58, 0.78);
+  border: 2px solid rgba(255, 255, 255, 0.15);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(6px);
+}
+
+#startbildschirm h1 {
+  font-size: clamp(42px, 9vw, 64px);
+  letter-spacing: 2px;
+  color: #ffd36b;
+  text-shadow: 0 4px 0 #b4572b, 0 8px 18px rgba(0, 0, 0, 0.5);
+}
+
+.untertitel {
+  margin: 10px 0 22px;
+  opacity: 0.9;
+}
+
+#ladebalken {
+  height: 10px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.15);
+  overflow: hidden;
+  margin-bottom: 18px;
+  transition: opacity 0.4s;
+}
+
+#ladebalken.fertig {
+  opacity: 0;
+}
+
+#ladebalkenFuellung {
+  width: 0;
+  height: 100%;
+  background: linear-gradient(90deg, #7cc35a, #ffd36b);
+  transition: width 0.15s;
+}
+
+#knopfStart {
+  width: 100%;
+  padding: 16px;
+  font-size: 22px;
+  font-weight: bold;
+  color: #3b2412;
+  background: linear-gradient(180deg, #ffe08a, #f2b134);
+  border: none;
+  border-radius: 14px;
+  box-shadow: 0 5px 0 #b4572b;
+  transition: transform 0.1s, box-shadow 0.1s;
+}
+
+#knopfStart:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 7px 0 #b4572b;
+}
+
+#knopfStart:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 2px 0 #b4572b;
+}
+
+#knopfStart:disabled {
+  cursor: default;
+  font-size: 17px;
+  filter: grayscale(0.5);
+  opacity: 0.8;
+}
+
+#fehlerText {
+  margin-top: 12px;
+  color: #ff9c8a;
+  font-size: 14px;
+  min-height: 1em;
+}
+
+.steuerung {
+  margin-top: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px 14px;
+  font-size: 14px;
+  opacity: 0.85;
+}
+
+.steuerung b {
+  color: #ffd36b;
+}
+
+.steuerung.handy,
+body.touch .steuerung.pc {
+  display: none;
+}
+
+body.touch .steuerung.handy {
+  display: flex;
+}
+
+/* ---------- Anzeigen im Spiel ---------- */
+
+#hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+}
+
+#gebiet {
+  position: absolute;
+  top: calc(14px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 16px;
+  border-radius: 20px;
+  background: rgba(15, 30, 45, 0.55);
+  font-size: 16px;
+  font-weight: bold;
+  opacity: 0;
+  transition: all 0.6s ease;
+  white-space: nowrap;
+}
+
+#gebiet.sichtbar {
+  opacity: 1;
+}
+
+#gebiet.gross {
+  top: 18%;
+  font-size: 34px;
+  padding: 10px 28px;
+  color: #ffd36b;
+  text-shadow: 0 3px 8px rgba(0, 0, 0, 0.6);
+  background: rgba(15, 30, 45, 0.35);
+}
+
+#uhr {
+  position: absolute;
+  top: calc(14px + env(safe-area-inset-top));
+  right: calc(14px + env(safe-area-inset-right));
+  padding: 6px 14px;
+  border-radius: 20px;
+  background: rgba(15, 30, 45, 0.55);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+#maushinweis {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: 10px 18px;
+  border-radius: 12px;
+  background: rgba(15, 30, 45, 0.7);
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+#maushinweis.sichtbar {
+  opacity: 1;
+}
+
+#hilfe {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  max-width: calc(100% - 28px);
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: rgba(15, 30, 45, 0.55);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+#hilfe b {
+  color: #ffd36b;
+}
+
+body.touch #hilfe,
+body.touch #maushinweis {
+  display: none;
+}
+
+/* ---------- Touch-Steuerung ---------- */
+
+#touchSteuerung {
+  display: none;
+}
+
+body.touch #hud:not(.versteckt) ~ #touchSteuerung {
+  display: block;
+}
+
+#joystickZone {
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  width: 45%;
+  height: 65%;
+  z-index: 11;
+  touch-action: none;
+}
+
+#joystick {
+  position: fixed;
+  left: 110px;
+  top: calc(100% - 130px);
+  width: 120px;
+  height: 120px;
+  margin: -60px 0 0 -60px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  border: 3px solid rgba(255, 255, 255, 0.35);
+  z-index: 12;
+  pointer-events: none;
+  opacity: 0.55;
+  transition: opacity 0.2s;
+}
+
+#joystick.aktiv {
+  opacity: 1;
+}
+
+#joystickKnopf {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 54px;
+  height: 54px;
+  margin: -27px 0 0 -27px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.75);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.3);
+}
+
+#touchKnoepfe {
+  position: fixed;
+  right: calc(18px + env(safe-area-inset-right));
+  bottom: calc(22px + env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: 56px 56px;
+  grid-template-rows: 56px 84px 84px;
+  gap: 12px;
+  z-index: 12;
+}
+
+#touchKnoepfe button {
+  border: 3px solid rgba(255, 255, 255, 0.5);
+  border-radius: 50%;
+  background: rgba(20, 38, 58, 0.6);
+  color: #fff;
+  font-weight: bold;
+  font-size: 13px;
+  touch-action: none;
+}
+
+#touchKnoepfe button.klein {
+  font-size: 26px;
+  line-height: 1;
+}
+
+#knopfRennen,
+#knopfSpringen {
+  grid-column: 1 / span 2;
+  justify-self: end;
+  width: 84px;
+  height: 84px;
+}
+
+#knopfRennen.an {
+  background: rgba(242, 177, 52, 0.85);
+  color: #3b2412;
+}
+
+#knopfSpringen {
+  background: rgba(124, 195, 90, 0.7) !important;
+}
