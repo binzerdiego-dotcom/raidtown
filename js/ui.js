@@ -326,7 +326,11 @@ export function erstelleUI(G) {
       });
       const zu = el('button', '', 'Schliessen');
       zu.addEventListener('click', schliesseDialog);
-      r.append(kopie, datei, zu);
+      // In einer eingebetteten Seite blockiert der Browser Downloads, dort bleibt nur Kopieren
+      let imRahmen = true;
+      try { imRahmen = window.self !== window.top; } catch (e) { imRahmen = true; }
+      if (imRahmen) r.append(kopie, zu);
+      else r.append(kopie, datei, zu);
       box.append(r, info);
     });
   };
