@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1b2a44">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Raidtown</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+  </script>
+</head>
+<body>
+  <canvas id="spiel"></canvas>
+  <canvas id="overlay"></canvas>
+  <div id="blitz"></div>
+
+  <!-- Anzeigen im Spiel -->
+  <div id="hud" class="versteckt">
+    <div id="rohstoffe"></div>
+    <div id="kampfInfo" class="versteckt"></div>
+    <div id="aufgabe">
+      <div class="titel" id="aufgabeTitel">Aufgabe</div>
+      <div id="aufgabeText"></div>
+      <div id="aufgabeHinweis"></div>
+    </div>
+    <div id="minikarteBox">
+      <canvas id="minikarte" width="180" height="180"></canvas>
+      <div id="ortInfo"><span id="gebietName"></span> <span id="uhr"></span></div>
+    </div>
+    <button id="knopfMenue" title="Menü (Esc)">☰</button>
+    <div id="statusBox">
+      <div id="lebenLeiste"><div id="lebenFuell"></div><span id="lebenText"></span></div>
+      <div id="armee"></div>
+      <div id="befehle">
+        <button data-befehl="angriff" title="Taste 1">⚔️ <span class="pc">1</span> Angreifen</button>
+        <button data-befehl="folgen" title="Taste 2" class="aktiv">🚶 <span class="pc">2</span> Folgen</button>
+        <button data-befehl="rueckzug" title="Taste 3">🏳️ <span class="pc">3</span> Rückzug</button>
+      </div>
+    </div>
+    <div id="hinweis" class="versteckt"></div>
+    <div id="fortschritt" class="versteckt"><div id="fortschrittFuell"></div></div>
+    <div id="pcTasten">WASD laufen · Shift rennen · Maus Kamera · E Aktion · F/Klick Angriff · B Bauen · M Karte · Esc Menü</div>
+  </div>
+
+  <!-- Handy-Steuerung -->
+  <div id="mobil" class="versteckt">
+    <div id="joystick"><div id="joystickKnopf"></div></div>
+    <div id="joystickHinweis">Hier wischen zum Laufen</div>
+    <div id="mobilKnoepfe">
+      <button data-m="karte" class="mk">🗺️</button>
+      <button data-m="bauen" class="mk">🔨</button>
+      <button data-m="rennen" class="mk">🏃</button>
+      <button data-m="aktion" class="mk gross" id="mobilAktion">✋</button>
+      <button data-m="angriff" class="mk gross">⚔️</button>
+    </div>
+  </div>
+
+  <!-- Baumodus -->
+  <div id="bauLeiste" class="versteckt">
+    <div id="bauTitel"></div>
+    <div id="bauStatus"></div>
+    <div class="knopfReihe">
+      <button id="bauDrehen">↻ Drehen <span class="pc">(R)</span></button>
+      <button id="bauOk" class="gross">✔ Bauen <span class="pc">(Klick)</span></button>
+      <button id="bauAbbrechen">✖ Abbrechen <span class="pc">(Esc)</span></button>
+    </div>
+  </div>
+
+  <div id="toasts"></div>
+  <div id="grosseMeldung" class="versteckt"><div id="gmTitel"></div><div id="gmText"></div></div>
+
+  <!-- Fenster für Gebäude, Burgen, Baumenü -->
+  <div id="panel" class="versteckt">
+    <div class="panelKopf"><h2 id="panelTitel"></h2><button id="panelZu" title="Schliessen (Esc)">✕</button></div>
+    <div id="panelInhalt"></div>
+  </div>
+
+  <!-- Grosse Karte -->
+  <div id="kartenAnsicht" class="versteckt">
+    <div class="kartenKopf"><h2>🗺️ Karte</h2><button id="karteZu">✕ Schliessen</button></div>
+    <canvas id="grosseKarte"></canvas>
+    <div id="kartenInfo"></div>
+  </div>
+
+  <!-- Startmenü -->
+  <div id="startMenue" class="menue versteckt">
+    <div class="menueBox">
+      <h1 class="logo">Raidtown</h1>
+      <p class="untertitel">Baue dein Dorf. Erkunde die Insel. Erobere die Burgen.</p>
+      <button id="mNeu" class="gross">Neues Spiel</button>
+      <button id="mFortsetzen" class="gross">Fortsetzen</button>
+      <button id="mEinstellungen">Einstellungen</button>
+      <button id="mImport">Spielstand importieren</button>
+      <button id="mHilfe">Steuerung</button>
+      <p class="klein" id="mSpielstandInfo"></p>
+    </div>
+  </div>
+
+  <!-- Pausemenü -->
+  <div id="pauseMenue" class="menue versteckt">
+    <div class="menueBox">
+      <h2>Pause</h2>
+      <button id="pWeiter" class="gross">Weiterspielen</button>
+      <button id="pEinstellungen">Einstellungen</button>
+      <button id="pHilfe">Steuerung</button>
+      <button id="pExport">Spielstand exportieren</button>
+      <button id="pImport">Spielstand importieren</button>
+      <button id="pHauptmenue">Speichern und zum Hauptmenü</button>
+    </div>
+  </div>
+
+  <!-- Dialoge -->
+  <div id="dialog" class="menue versteckt">
+    <div class="menueBox">
+      <h2 id="dialogTitel"></h2>
+      <div id="dialogInhalt"></div>
+    </div>
+  </div>
+
+  <div id="ladeAnzeige"><div class="logo">Raidtown</div><div id="ladeText">Die Insel wird erschaffen …</div></div>
+  <div id="fehlerAnzeige" class="versteckt"></div>
+
+  <script type="module" src="js/main.js"></script>
+  <script>
+    // Falls das Spiel nicht startet (keine Verbindung zum CDN oder Datei per Doppelklick geöffnet)
+    setTimeout(function () {
+      if (window.__raidtownGestartet) return;
+      var t = document.getElementById('ladeText');
+      if (t) t.innerHTML = 'Das Spiel konnte nicht starten.<br><br>Bitte prüfe die Internetverbindung (Three.js kommt von cdn.jsdelivr.net) ' +
+        'und öffne das Spiel über einen Webserver, zum Beispiel mit <code>python3 -m http.server</code>, nicht per Doppelklick.';
+    }, location.protocol === 'file:' ? 1500 : 15000);
+  </script>
+</body>
+</html>
