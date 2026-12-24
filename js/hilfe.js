@@ -61,6 +61,12 @@ export function winkelDiff(a, b) {
   return d;
 }
 
+// Himmelsrichtung eines Punkts vom Dorf aus (Norden = -z)
+export function himmelsrichtung(x, z) {
+  const namen = ['Norden', 'Nordosten', 'Osten', 'Südosten', 'Süden', 'Südwesten', 'Westen', 'Nordwesten'];
+  return namen[((Math.round(Math.atan2(x, -z) / (Math.PI / 4)) % 8) + 8) % 8];
+}
+
 export function zahl(n) {
   return Math.floor(n).toLocaleString('de-DE');
 }

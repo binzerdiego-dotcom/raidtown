@@ -8,6 +8,10 @@ import { erstelleKampf } from './kampf.js';
 import { erstelleKarte } from './karte.js';
 import { erstelleUI } from './ui.js';
 import { erstelleSound } from './sound.js';
+import { erstelleEffekte } from './effekte.js';
+import { erstelleUeberfall } from './ueberfall.js';
+import { erstelleAuftraege } from './auftraege.js';
+import { erstelleBewohner } from './bewohner.js';
 import { erstelleSpeicher, standardZustand, ladeEinstellungen } from './speichern.js';
 
 window.__raidtownGestartet = true;
@@ -71,6 +75,7 @@ G.kannBezahlen = (kosten) => Object.keys(kosten).every((r) => G.state.rohstoffe[
 G.bezahle = (kosten) => {
   for (const r of Object.keys(kosten)) G.state.rohstoffe[r] = Math.max(0, G.state.rohstoffe[r] - kosten[r]);
 };
+let letzteVollMeldung = -99;
 // Fügt Rohstoffe hinzu (bis zur Lagergrenze) und gibt zurück, was wirklich dazukam
 // Beute (Burgen, Truhen, Lager, Abriss) darf über das Lagerlimit gehen, Sammeln nicht.
 G.rohstoffHinzu = (menge, x, y, z, beute = false) => {
@@ -91,7 +96,10 @@ G.rohstoffHinzu = (menge, x, y, z, beute = false) => {
       i++;
     }
   }
-  if (voll) G.ui.toast('📦 Lager voll! Baue ein Lager oder baue das Rathaus aus.', 2.5);
+  if (voll && G.zeitGesamt - letzteVollMeldung > 6) {
+    letzteVollMeldung = G.zeitGesamt;
+    G.ui.toast('📦 Lager voll! Baue ein Lager oder baue das Rathaus aus.', 2.5);
+  }
   if (i > 0) G.sound.spiele('muenze');
   G.pruefeTutorial();
   return erhalten;
@@ -120,6 +128,8 @@ G.setzeQualitaet = (q) => {
   renderer.setPixelRatio(pr);
   renderer.setSize(window.innerWidth, window.innerHeight);
   G.welt.setzeQualitaet(q);
+  G.effekte.setzeQualitaet(q);
+  G.bewohner.setzeQualitaet(q);
   camera.far = 480;
   camera.updateProjectionMatrix();
 };
@@ -143,13 +153,14 @@ G.pruefeTutorial = () => {
       if (st.tutorial < CONFIG.tutorial.length) {
         G.ui.toast(`✅ Aufgabe erledigt! Neu: ${CONFIG.tutorial[st.tutorial].text}`, 4);
       } else {
-        G.ui.toast('🎉 Tutorial geschafft! Erobere jetzt alle Burgen der Insel.', 5);
+        G.ui.toast('🎉 Tutorial geschafft! Jetzt warten neue Aufträge mit Belohnungen auf dich.', 5);
       }
       G.sound.spiele('erfolg');
     } else {
       weiter = false;
     }
   }
+  G.auftraege.pruefe();
   G.ui.aktualisiereAufgabe();
 };
 
@@ -188,6 +199,9 @@ G.starteSpiel = (zustand) => {
   G.dorf.laden(zustand);
   G.spieler.laden(zustand);
   G.kampf.laden(zustand);
+  G.ueberfall.laden();
+  G.bewohner.laden();
+  G.effekte.leeren();
   G.karte.laden(zustand);
   G.dorf.produziere(true);
   G.ui._letztesGebiet = undefined;
@@ -232,9 +246,14 @@ function aufbauen() {
   G.dorf = erstelleDorf(G);
   G.kampf = erstelleKampf(G);
   G.karte = erstelleKarte(G);
+  G.effekte = erstelleEffekte(G);
+  G.ueberfall = erstelleUeberfall(G);
+  G.auftraege = erstelleAuftraege(G);
+  G.bewohner = erstelleBewohner(G);
   G.setzeQualitaet(G.einstellungen.qualitaet);
 
-  // Hintergrund fürs Menü: das Dorf mit Rathaus
+  // Hintergrund fürs Menü: das eigene Dorf, ohne Spielstand nur das Rathaus
+  G.state = G.speicher.laden() || G.state;
   G.dorf.laden(G.state);
   G.kampf.laden(G.state);
   G.karte.laden(G.state);
@@ -269,6 +288,9 @@ function schleife() {
       G.spieler.update(dt);
       G.dorf.update(dt);
       G.kampf.update(dt);
+      G.ueberfall.update(dt);
+      G.bewohner.update(dt, G.spieler.pos);
+      G.effekte.update(dt);
       G.karte.update(dt);
       G.welt.update(dt, G.spieler.pos);
       interaktionTimer -= dt;
@@ -290,6 +312,8 @@ function schleife() {
       menueZiel.set(0, 3, 0);
       camera.position.set(Math.sin(menueWinkel) * 70, 38, Math.cos(menueWinkel) * 70);
       camera.lookAt(menueZiel);
+      G.bewohner.update(dt, menueZiel);
+      G.effekte.update(dt);
       G.welt.update(dt, menueZiel);
     }
     G.ui.update(dt);

@@ -2,15 +2,19 @@
 import * as THREE from 'three';
 import { CONFIG, ROHSTOFFE, ROHSTOFF_NAME, ROHSTOFF_SYMBOL } from './config.js';
 import { MAT, gebaeudeModell, geruestModell } from './modelle.js';
-import { kostenText, zeitText, zahl, el } from './hilfe.js';
+import { kostenText, zeitText, zahl, el, clamp } from './hilfe.js';
 
 const Z = CONFIG.dorf.zelle;
 const NIVEAU = CONFIG.welt.dorfNiveau;
+// Raster für die Wegfindung: grösstes Grundstück plus zwei freie Felder rundherum
+const WR = (Math.max(...CONFIG.dorf.grundstueck) - 1) / 2 + 2;
+const WN = WR * 2 + 1;
 
 export function erstelleDorf(G) {
   const gruppe = new THREE.Group();
   G.scene.add(gruppe);
   const objekte = new Map(); // id -> { mesh, geruest }
+  const torIds = new Set();
   let grenzLinie = null;
   let rasterLinien = null;
 
@@ -126,13 +130,188 @@ export function erstelleDorf(G) {
     return true;
   }
 
+  // Abstand eines Punkts zur Aussenkante eines Gebäudes
+  dorf.abstandZu = (b, pos) => {
+    const m = mitte(b.typ, b.gx, b.gz, b.rot);
+    const [w, d] = masse(b.typ, b.rot);
+    return Math.hypot(Math.max(Math.abs(pos.x - m.x) - (w * Z) / 2, 0), Math.max(Math.abs(pos.z - m.z) - (d * Z) / 2, 0));
+  };
+
+  // Freie Stelle vor dem Eingang (Vorderseite = +z, mit dem Gebäude gedreht)
+  dorf.vorDerTuer = (b) => {
+    const m = mitte(b.typ, b.gx, b.gz, b.rot);
+    const tiefe = (cfgVon(b.typ).groesse[1] * Z) / 2 + 0.9;
+    const w = (b.rot * Math.PI) / 2;
+    const seite = (Math.random() - 0.5) * 1.6;
+    return { x: m.x + Math.sin(w) * tiefe + Math.cos(w) * seite, z: m.z + Math.cos(w) * tiefe - Math.sin(w) * seite };
+  };
+
+  // ------------------------------------------------------------ Wegfindung im Dorf
+  let wegRaster = null; // je Feld das Gebäude, das darauf steht, oder null
+  function raster() {
+    if (wegRaster) return wegRaster;
+    wegRaster = new Array(WN * WN).fill(null);
+    for (const b of gb()) {
+      const [w, d] = masse(b.typ, b.rot);
+      for (let j = b.gz; j < b.gz + d; j++) {
+        for (let i = b.gx; i < b.gx + w; i++) {
+          if (Math.abs(i) <= WR && Math.abs(j) <= WR) wegRaster[(j + WR) * WN + i + WR] = b;
+        }
+      }
+    }
+    return wegRaster;
+  }
+  const feldVon = (p) => (clamp(Math.round(p.z / Z), -WR, WR) + WR) * WN + clamp(Math.round(p.x / Z), -WR, WR) + WR;
+  const feldMitte = (f) => ({ x: ((f % WN) - WR) * Z, z: (Math.floor(f / WN) - WR) * Z });
+  const gebaeudeAn = (x, z) => {
+    const i = Math.round(x / Z), j = Math.round(z / Z);
+    return Math.abs(i) <= WR && Math.abs(j) <= WR ? raster()[(j + WR) * WN + i + WR] : null;
+  };
+
+  // Sekunden, die ein Bandit für eine Mauer oder ein Tor braucht
+  const kletterSekunden = (b) => CONFIG.gebaeude.mauer.kletterZeit[Math.max(0, b.stufe - 1)];
+
+  // Klettert hier gerade jemand? Liefert Tempo und zusätzliche Höhe, oder null
+  dorf.klettern = (pos) => {
+    const b = gebaeudeAn(pos.x, pos.z);
+    if (!b || (b.typ !== 'mauer' && b.typ !== 'tor')) return null;
+    const m = dorf.mitte(b);
+    const quer = b.rot % 2 ? Math.abs(pos.x - m.x) : Math.abs(pos.z - m.z);
+    return { tempo: Z / kletterSekunden(b), hoehe: 2.6 * Math.min(1, Math.max(0, 1 - quer / (Z / 2)) * 1.8) };
+  };
+
+  // Kosten eines Felds: 1 = frei, Infinity = versperrt. Räuber dürfen über Mauern und Tore klettern.
+  function feldKosten(b, modus) {
+    if (!b) return 1;
+    if (modus === 'raeuber') return b.typ === 'mauer' || b.typ === 'tor' ? 1 + kletterSekunden(b) * 1.8 : Infinity;
+    return b.typ === 'tor' ? 1 : Infinity;
+  }
+
+  // Freie gerade Linie? Direkt am Anfang und am Ende darf ein Gebäudefeld im Weg sein, denn wer an einer
+  // Wand entlangläuft, steht schon knapp auf deren Feld. ganz = Gebäude, das ganz betreten werden darf.
+  const RAND = 1.1;
+  function sichtFrei(von, nach, modus, ganz) {
+    const r = raster();
+    const dx = nach.x - von.x, dz = nach.z - von.z, l = Math.hypot(dx, dz);
+    const n = Math.ceil(l / 0.7);
+    for (let k = 1; k <= n; k++) {
+      const s = (l * k) / n;
+      if (s < RAND || l - s < RAND) continue;
+      const i = Math.round((von.x + (dx * k) / n) / Z), j = Math.round((von.z + (dz * k) / n) / Z);
+      if (Math.abs(i) > WR || Math.abs(j) > WR) continue;
+      const b = r[(j + WR) * WN + i + WR];
+      if (b && b !== ganz && feldKosten(b, modus) > 1) return false;
+    }
+    return true;
+  }
+
+  // Feld eines Punkts. Ist es versperrt, das nächste freie Nachbarfeld (also die Seite, auf der man steht).
+  function freiesFeld(p, modus, ganz) {
+    const r = raster(), f = feldVon(p);
+    if (!r[f] || r[f] === ganz || feldKosten(r[f], modus) < Infinity) return f;
+    let best = f, bd = Infinity;
+    const fi = f % WN, fj = Math.floor(f / WN);
+    for (let j = Math.max(0, fj - 1); j <= Math.min(WN - 1, fj + 1); j++) {
+      for (let i = Math.max(0, fi - 1); i <= Math.min(WN - 1, fi + 1); i++) {
+        const g = j * WN + i;
+        if (feldKosten(r[g], modus) === Infinity) continue;
+        const m = feldMitte(g), d = Math.hypot(m.x - p.x, m.z - p.z);
+        if (d < bd) { bd = d; best = g; }
+      }
+    }
+    return best;
+  }
+
+  // Nächster Punkt auf dem Weg von einem Ort zum anderen, um Gebäude herum.
+  // modus: 'eigen' (Spielerseite, geht durch Tore) oder 'raeuber' (klettert über Mauern)
+  const wegKosten = new Float32Array(WN * WN), wegHer = new Int16Array(WN * WN), wegZu = new Uint8Array(WN * WN);
+  dorf.weg = (von, nach, modus) => {
+    const r = raster();
+    // Ist die Mitte eines Gebäudes das Ziel (Räuber beim Plündern), zählt das ganze Gebäude als begehbar
+    const anZiel = r[feldVon(nach)], zm = anZiel && dorf.mitte(anZiel);
+    const ganz = zm && Math.hypot(zm.x - nach.x, zm.z - nach.z) < 0.1 ? anZiel : null;
+    const start = freiesFeld(von, modus, ganz), ziel = freiesFeld(nach, modus, ganz);
+    if (sichtFrei(von, nach, modus, ganz)) return { x: nach.x, z: nach.z };
+    const kostenAn = (f) => (f === start || (ganz && r[f] === ganz) ? 1 : feldKosten(r[f], modus));
+    const frei = (f) => kostenAn(f) <= 1;
+    wegKosten.fill(Infinity);
+    wegZu.fill(0);
+    wegKosten[start] = 0;
+    wegHer[start] = -1;
+    const zi = ziel % WN, zj = Math.floor(ziel / WN);
+    const schaetzung = (f) => {
+      const a = Math.abs((f % WN) - zi), b = Math.abs(Math.floor(f / WN) - zj);
+      return Math.max(a, b) + 0.41 * Math.min(a, b);
+    };
+    const offen = [start];
+    let gefunden = false;
+    while (offen.length) {
+      let bi = 0, bw = Infinity;
+      for (let k = 0; k < offen.length; k++) {
+        const w = wegKosten[offen[k]] + schaetzung(offen[k]);
+        if (w < bw) { bw = w; bi = k; }
+      }
+      const f = offen[bi];
+      offen[bi] = offen[offen.length - 1];
+      offen.pop();
+      if (f === ziel) { gefunden = true; break; }
+      if (wegZu[f]) continue;
+      wegZu[f] = 1;
+      const fi = f % WN, fj = Math.floor(f / WN);
+      for (let dj = -1; dj <= 1; dj++) {
+        for (let di = -1; di <= 1; di++) {
+          if (!di && !dj) continue;
+          const i = fi + di, j = fj + dj;
+          if (i < 0 || j < 0 || i >= WN || j >= WN) continue;
+          const g = j * WN + i;
+          if (wegZu[g]) continue;
+          const kosten = kostenAn(g);
+          if (kosten === Infinity) continue;
+          // Schräg nur, wenn beide Nachbarfelder frei sind, sonst bleibt man an der Ecke hängen
+          if (di && dj && (kosten > 1 || !frei(fj * WN + i) || !frei(j * WN + fi))) continue;
+          const neu = wegKosten[f] + kosten * (di && dj ? 1.41 : 1);
+          if (neu < wegKosten[g]) {
+            wegKosten[g] = neu;
+            wegHer[g] = f;
+            offen.push(g);
+          }
+        }
+      }
+    }
+    if (!gefunden) return { x: nach.x, z: nach.z };
+    const kette = [];
+    for (let f = ziel; f !== -1; f = wegHer[f]) kette.push(f);
+    // kette läuft vom Ziel zum Start: das am weitesten entfernte Feld nehmen, das man direkt erreicht
+    for (let k = 0; k < kette.length - 2; k++) {
+      const p = k === 0 ? nach : feldMitte(kette[k]);
+      if (sichtFrei(von, p, modus, ganz)) return { x: p.x, z: p.z };
+    }
+    // Kein Feld ist direkt zu sehen: erst auf das eigene freie Feld, dann ein Feld weiter
+    const m = feldMitte(start);
+    if (feldVon(von) !== start && Math.hypot(m.x - von.x, m.z - von.z) > 0.6) return m;
+    return feldMitte(kette[Math.max(0, kette.length - 2)]);
+  };
+
+  // Schornsteine, aus denen Rauch kommt
+  dorf.rauchStellen = () => {
+    const l = [];
+    for (const b of gb()) {
+      if (b.typ !== 'haus' || b.stufe < 2) continue;
+      const m = dorf.mitte(b), w = (b.rot * Math.PI) / 2;
+      const lx = (3.4 + b.stufe * 0.18) * 0.28, lz = -0.3 - (3 + b.stufe * 0.12) * 0.2;
+      l.push({ x: m.x + lx * Math.cos(w) + lz * Math.sin(w), y: NIVEAU + (b.stufe >= 3 ? 3.6 : 2.2) + 2.1, z: m.z - lx * Math.sin(w) + lz * Math.cos(w) });
+    }
+    return l;
+  };
+
   // ------------------------------------------------------------ Meshes
   function baueObjekt(b) {
     entferneObjekt(b.id);
+    wegRaster = null;
     const m = mitte(b.typ, b.gx, b.gz, b.rot);
     const o = {};
     const stufe = Math.max(1, b.stufe);
-    o.mesh = new THREE.Mesh(gebaeudeModell(b.typ, stufe), MAT.vertex);
+    o.mesh = new THREE.Mesh(gebaeudeModell(b.typ, stufe), MAT.leucht);
     o.mesh.position.set(m.x, NIVEAU, m.z);
     o.mesh.rotation.y = (b.rot * Math.PI) / 2;
     o.mesh.castShadow = true;
@@ -147,13 +326,16 @@ export function erstelleDorf(G) {
       gruppe.add(o.geruest);
     }
     objekte.set(b.id, o);
+    if (b.typ === 'tor') torIds.add(b.id);
   }
   function entferneObjekt(id) {
+    wegRaster = null;
     const o = objekte.get(id);
     if (!o) return;
     gruppe.remove(o.mesh);
     if (o.geruest) gruppe.remove(o.geruest);
     objekte.delete(id);
+    torIds.delete(id);
   }
 
   function zeichneGrenze() {
@@ -199,6 +381,7 @@ export function erstelleDorf(G) {
   }
 
   dorf.laden = (st) => {
+    wegRaster = null;
     for (const id of [...objekte.keys()]) entferneObjekt(id);
     dorf.abbrechen();
     if (!st.gebaeude.some((b) => b.typ === 'rathaus')) {
@@ -325,6 +508,7 @@ export function erstelleDorf(G) {
       b.gx = bm.gx; b.gz = bm.gz; b.rot = bm.rot;
       dorf.abbrechen();
       baueObjekt(b);
+      staub(b, 'bauen');
       G.sound.spiele('bauen');
       G.speichern();
       return;
@@ -341,6 +525,7 @@ export function erstelleDorf(G) {
     baueObjekt(b);
     G.sound.spiele('bauen');
     G.ui.toast(`${cfgVon(typ).name} wird gebaut …`);
+    staub(b, 'bauen');
     // Mauern lassen sich am Stück setzen
     if (typ === 'mauer' && dorf.kannBauen('mauer').ok) {
       const rot = bm.rot, gx = bm.gx, gz = bm.gz;
@@ -353,6 +538,12 @@ export function erstelleDorf(G) {
     }
     G.speichern();
   };
+
+  function staub(b, art, hoch = 0.3) {
+    const m = dorf.mitte(b);
+    const [w, d] = cfgVon(b.typ).groesse;
+    G.effekte.stoss(art, m.x, NIVEAU + hoch, m.z, (w * d) / 5 + 0.3);
+  }
 
   dorf.abbrechen = () => {
     const bm = dorf.bauModus;
@@ -369,7 +560,12 @@ export function erstelleDorf(G) {
     if (b.bauEnde) return { ok: false, grund: 'Wird gerade gebaut' };
     if (b.stufe >= 5) return { ok: false, grund: 'Höchste Stufe erreicht' };
     if (b.typ !== 'rathaus' && b.stufe + 1 > dorf.rathausStufe()) return { ok: false, grund: `Rathaus Stufe ${b.stufe + 1} nötig` };
-    if (!G.kannBezahlen(dorf.kosten(b.typ, b.stufe + 1))) return { ok: false, grund: 'Zu wenig Rohstoffe' };
+    const kosten = dorf.kosten(b.typ, b.stufe + 1);
+    if (!G.kannBezahlen(kosten)) {
+      const platz = dorf.lagerKapazitaet();
+      const zuKlein = Object.values(kosten).some((n) => n > platz);
+      return { ok: false, grund: zuKlein ? 'So viel passt nicht in dein Lager. Baue ein Lager oder baue es aus.' : 'Zu wenig Rohstoffe' };
+    }
     return { ok: true };
   };
 
@@ -380,12 +576,33 @@ export function erstelleDorf(G) {
     b.zielStufe = b.stufe + 1;
     b.bauEnde = Date.now() + dorf.bauzeit(b.typ, b.zielStufe) * 1000;
     baueObjekt(b);
+    staub(b, 'bauen');
     G.sound.spiele('bauen');
     G.speichern();
   };
 
+  // Alle fertigen Mauern einer Stufe auf einmal ausbauen, so viele wie bezahlbar sind
+  dorf.mauernGleicherStufe = (b) => gb().filter((m) => m.typ === 'mauer' && m.stufe === b.stufe && !m.bauEnde);
+  dorf.alleMauernAusbauen = (b) => {
+    let n = 0;
+    for (const m of dorf.mauernGleicherStufe(b)) {
+      if (!dorf.kannUpgraden(m).ok) break;
+      G.bezahle(dorf.kosten('mauer', m.stufe + 1));
+      m.zielStufe = m.stufe + 1;
+      m.bauEnde = Date.now() + dorf.bauzeit('mauer', m.zielStufe) * 1000;
+      baueObjekt(m);
+      n++;
+    }
+    if (n) {
+      G.ui.toast(`🧱 ${n} ${n === 1 ? 'Mauer wird' : 'Mauern werden'} ausgebaut`);
+      G.sound.spiele('bauen');
+      G.speichern();
+    }
+  };
+
   dorf.abreissen = (b) => {
     if (b.typ === 'rathaus') return;
+    staub(b, 'bauen');
     const erstattung = {};
     const k = dorf.kosten(b.typ, Math.max(1, b.stufe));
     for (const r of Object.keys(k)) erstattung[r] = Math.floor(k[r] * CONFIG.dorf.abrissErstattung);
@@ -420,6 +637,7 @@ export function erstelleDorf(G) {
   };
 
   // ------------------------------------------------------------ Panels
+  const zahlKomma = (n) => n.toLocaleString('de-DE');
   function wirkungText(typ, stufe) {
     const c = cfgVon(typ);
     if (stufe <= 0) return '';
@@ -431,8 +649,9 @@ export function erstelleDorf(G) {
       const frei = Object.values(CONFIG.truppen).filter((t) => t.kaserne <= stufe).map((t) => t.name);
       return `Bildet aus: ${frei.join(', ')}`;
     }
-    if (typ === 'mauer') return `❤️ +${(c.lebenBonusProStufe * stufe * 100).toFixed(1)} % Leben für Truppen`;
-    if (typ === 'wachturm') return `🗡️ +${Math.round(c.schadenBonus[stufe - 1] * 100)} % Truppenschaden, 👁️ Sicht ${c.sicht[stufe - 1]} m`;
+    if (typ === 'mauer') return `❤️ +${(c.lebenBonusProStufe * stufe * 100).toFixed(1)} % Leben für Truppen, 🧗 hält Banditen ${zahlKomma(c.kletterZeit[stufe - 1])} s auf`;
+    if (typ === 'tor') return `🚪 Durchgang für dich, hält Banditen ${zahlKomma(CONFIG.gebaeude.mauer.kletterZeit[stufe - 1])} s auf`;
+    if (typ === 'wachturm') return `🗡️ +${Math.round(c.schadenBonus[stufe - 1] * 100)} % Truppenschaden, 🏹 ${c.schuss.schaden[stufe - 1]} Schaden pro Schuss (${c.schuss.reichweite[stufe - 1]} m), 👁️ Sicht ${c.sicht[stufe - 1]} m`;
     return '';
   }
 
@@ -470,6 +689,16 @@ export function erstelleDorf(G) {
         knopf.addEventListener('click', () => { dorf.upgrade(b); G.ui.panelNeu(); });
         box.append(knopf);
         if (!k.ok) box.append(el('div', 'grund', k.grund));
+        const mauern = b.typ === 'mauer' ? dorf.mauernGleicherStufe(b) : [];
+        if (mauern.length > 1) {
+          const je = dorf.kosten('mauer', naechste);
+          const geht = Math.min(mauern.length, ...Object.keys(je).map((r) => Math.floor(G.state.rohstoffe[r] / je[r])));
+          const n = Math.max(1, geht);
+          const alle = el('button', 'gross', `🧱 ${geht >= mauern.length ? `Alle ${n}` : `${n} von ${mauern.length}`} Mauern der Stufe ${b.stufe} ausbauen  ${kostenText(Object.fromEntries(Object.keys(je).map((r) => [r, je[r] * n])))}`);
+          alle.disabled = !k.ok;
+          alle.addEventListener('click', () => { dorf.alleMauernAusbauen(b); G.ui.panelNeu(); });
+          box.append(alle);
+        }
       } else {
         box.append(el('p', 'wirkung', '⭐ Höchste Stufe erreicht'));
       }
@@ -493,6 +722,9 @@ export function erstelleDorf(G) {
         info.append(el('p', '', `📦 Lager: ${zahl(dorf.lagerKapazitaet())} je Rohstoff · 👥 Einwohner: ${G.kampf.belegt()} / ${dorf.einwohner()}`));
         const p = dorf.produktion();
         info.append(el('p', '', `Produktion pro Minute: ${ROHSTOFFE.map((r) => `${ROHSTOFF_SYMBOL[r]} ${Math.round(p[r] * 60)}`).join('  ')}`));
+        const naechster = G.ueberfall.naechsterIn();
+        const tuerme = fertige('wachturm').length, mauern = fertige('mauer').length;
+        info.append(el('p', '', `Verteidigung: 🗼 ${tuerme}  🧱 ${mauern}  ·  Überfälle abgewehrt: ${G.state.ueberfall.abgewehrt}${naechster === null ? '' : ` · nächster in etwa ${Math.max(1, Math.round(naechster / 60))} min`}`));
         box.append(abschnitt, info);
       }
 
@@ -566,9 +798,11 @@ export function erstelleDorf(G) {
     };
   };
 
-  dorf.kollision = (pos, r) => {
+  // Durch Dorftore kommt jeder. Räuber klettern über Mauern, das Tempo dabei regelt kampf.js.
+  dorf.kollision = (pos, r, raeuber) => {
     if (Math.abs(pos.x) > 60 || Math.abs(pos.z) > 60) return;
     for (const b of gb()) {
+      if (b.typ === 'tor' || (raeuber && b.typ === 'mauer')) continue;
       const m = mitte(b.typ, b.gx, b.gz, b.rot);
       const [w, d] = masse(b.typ, b.rot);
       const hw = (w * Z) / 2 - 0.5, hd = (d * Z) / 2 - 0.5;
@@ -578,7 +812,8 @@ export function erstelleDorf(G) {
 
   dorf.meshes = () => {
     const l = [];
-    for (const o of objekte.values()) if (o.mesh.visible) l.push(o.mesh);
+    // Durch ein Dorftor soll die Kamera schauen können
+    for (const [id, o] of objekte) if (o.mesh.visible && !torIds.has(id)) l.push(o.mesh);
     return l;
   };
 
@@ -606,19 +841,15 @@ export function erstelleDorf(G) {
   let prodTimer = 0;
   dorf.update = (dt) => {
     const jetzt = Date.now();
+    const fertig = [];
     for (const b of gb()) {
       if (b.bauEnde && jetzt >= b.bauEnde) {
-        const neu = b.stufe === 0;
+        fertig.push({ b, neu: b.stufe === 0 });
         b.stufe = b.zielStufe;
         b.bauEnde = 0;
         baueObjekt(b);
-        const c = cfgVon(b.typ);
-        G.ui.toast(neu ? `${c.symbol} ${c.name} ist fertig!` : `${c.symbol} ${c.name} ist jetzt Stufe ${b.stufe}!`);
-        G.sound.spiele('fertig');
-        G.ui.panelNeu();
-        G.pruefeTutorial();
+        staub(b, 'fertig', 2.4);
         if (b.typ === 'wachturm') G.karte.dorfAufdecken();
-        G.speichern();
       } else if (b.bauEnde && b.stufe === 0) {
         const o = objekte.get(b.id);
         if (o) {
@@ -626,6 +857,21 @@ export function erstelleDorf(G) {
           o.mesh.scale.y = 0.15 + 0.85 * Math.min(1, 1 - (b.bauEnde - jetzt) / gesamt);
         }
       }
+    }
+    if (fertig.length) {
+      // Viele gleichzeitig fertige Mauern ergeben eine Meldung und einmal Speichern, nicht hundert
+      if (fertig.length > 3) {
+        G.ui.toast(`🔨 ${fertig.length} Gebäude sind fertig!`);
+      } else {
+        for (const { b, neu } of fertig) {
+          const c = cfgVon(b.typ);
+          G.ui.toast(neu ? `${c.symbol} ${c.name} ist fertig!` : `${c.symbol} ${c.name} ist jetzt Stufe ${b.stufe}!`);
+        }
+      }
+      G.sound.spiele('fertig');
+      G.ui.panelNeu();
+      G.pruefeTutorial();
+      G.speichern();
     }
     prodTimer -= dt;
     if (prodTimer <= 0) {

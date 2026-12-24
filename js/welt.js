@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { REGIONS, DORF, alleBurgen } from './regions.js';
-import { MAT, vegetationsModell, ModellBauer } from './modelle.js';
+import { MAT, vegetationsModell, ModellBauer, nachtUniform } from './modelle.js';
 import { fbm, hashString, hash2, mulberry32, smoothstep, lerp, clamp } from './hilfe.js';
 
 const W = CONFIG.welt.halbeGroesse;
@@ -577,6 +577,7 @@ export function erstelleWelt(G) {
     scene.background.copy(hf);
     scene.fog.color.copy(hf);
     wolkenMat.emissive.setScalar(0.15 + 0.45 * tag);
+    nachtUniform.value = 1 - tag;
     return tag;
   }
 

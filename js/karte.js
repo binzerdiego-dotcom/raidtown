@@ -105,7 +105,49 @@ export function erstelleKarte(G) {
     G.ui.toast(`Schatztruhe! ${Object.keys(erhalten).map((r) => `${ROHSTOFF_SYMBOL[r]} ${zahl(erhalten[r])}`).join('  ')}`, 4);
     G.sound.spiele('truhe');
     G.state.statistik.truhen = (G.state.statistik.truhen || 0) + 1;
+    G.effekte.stoss('gold', t.x, t.y + 0.8, t.z, 4);
+    G.pruefeTutorial();
     G.speichern();
+  }
+
+  // ------------------------------------------------------------ Wegweiser
+  let eigenesZiel = null; // selbst auf der Karte gesetzt
+
+  // Alle Ziele, auf die der Wegweiser gerade zeigt. Ein eigenes Ziel ersetzt das der Aufgabe.
+  function marker() {
+    const l = [];
+    const bande = G.ueberfall.marker();
+    if (bande) l.push({ x: bande.x, z: bande.z, symbol: '⚔️', farbe: '#ff5a48', name: 'Banditen' });
+    if (eigenesZiel) l.push({ ...eigenesZiel, symbol: '📍', farbe: '#7fd0ff' });
+    else {
+      const a = G.auftraege.ziel();
+      if (a) l.push({ ...a, symbol: '⭐', farbe: '#ffd75a' });
+    }
+    return l;
+  }
+
+  function zeichneMarker(ctx, zuPixel, gross) {
+    for (const m of marker()) {
+      const p = zuPixel(m.x, m.z);
+      if (!gross) {
+        // Ausserhalb der Minikarte: Zeichen bleibt am Rand und zeigt die Richtung
+        const c = mini.width / 2, dx = p.x - c, dy = p.y - c, d = Math.hypot(dx, dy), max = c - 12;
+        if (d > max) { p.x = c + (dx / d) * max; p.y = c + (dy / d) * max; }
+      }
+      const r = gross ? 11 : 8;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(20,30,52,0.85)';
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = m.farbe;
+      ctx.stroke();
+      ctx.font = `${gross ? 12 : 9}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fff';
+      ctx.fillText(m.symbol, p.x, p.y + 0.5);
+    }
   }
 
   // ------------------------------------------------------------ Zeichnen
@@ -165,6 +207,13 @@ export function erstelleKarte(G) {
         ctx.font = 'bold 13px system-ui, sans-serif';
         ctx.fillText(`${bg.name} (Stufe ${bg.stufe})`, p.x, p.y + 22);
       }
+    }
+    zeichneMarker(ctx, zuPixel, gross);
+    ctx.fillStyle = '#ff6b5a';
+    for (const e of G.ueberfall.banditen) {
+      if (e.tot || e.weg_) continue;
+      const p = zuPixel(e.pos.x, e.pos.z);
+      ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
     }
     ctx.fillStyle = '#7fb8ff';
     for (const t of G.kampf.einheitenFuerKarte()) {
@@ -231,7 +280,7 @@ export function erstelleKarte(G) {
   function zeichneGross() {
     if (nebelGeaendert) zeichneNebel();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const groesse = Math.floor(Math.min(window.innerWidth * 0.94, window.innerHeight * 0.84));
+    const groesse = Math.floor(Math.min(window.innerWidth * 0.94, window.innerHeight * 0.84, window.innerHeight - 84));
     if (gross.width !== groesse * dpr) {
       gross.width = groesse * dpr;
       gross.height = groesse * dpr;
@@ -275,11 +324,25 @@ export function erstelleKarte(G) {
         return;
       }
     }
+    // Nochmal auf das gesetzte Ziel tippen entfernt es wieder
+    if (eigenesZiel && Math.hypot(eigenesZiel.x - x, eigenesZiel.z - z) < 14 / grossLayout.massstab) {
+      eigenesZiel = null;
+      G.sound.spiele('klick');
+    } else {
+      karte.setzeZiel(x, z, 'Ziel');
+    }
+    zeichneGross();
   });
   document.getElementById('karteZu').addEventListener('click', () => karte.schliesse());
 
   const karte = {
     aufgedeckt,
+    marker,
+    setzeZiel(x, z, name) {
+      eigenesZiel = { x, z, name };
+      G.sound.spiele('klick');
+      G.ui.toast(`📍 Wegweiser zeigt auf: ${name}`, 2);
+    },
     get istOffen() { return offen; },
     oeffne() {
       if (offen) return;
@@ -292,7 +355,7 @@ export function erstelleKarte(G) {
       let prozent = 0;
       for (let i = 0; i < nebel.length; i++) prozent += nebel[i];
       document.getElementById('kartenInfo').textContent =
-        `Burgen entdeckt: ${entdeckt} / ${G.kampf.burgen.length} · erobert: ${erobert} · Karte aufgedeckt: ${Math.round((prozent / nebel.length) * 100)} %  ·  Tippe auf eine Burg für Infos`;
+        `Burgen entdeckt: ${entdeckt} / ${G.kampf.burgen.length} · erobert: ${erobert} · aufgedeckt: ${Math.round((prozent / nebel.length) * 100)} %  ·  ${G.istMobil ? 'Antippen' : 'Klick'} setzt den Wegweiser`;
       G.sound.spiele('klick');
     },
     schliesse() {
@@ -318,6 +381,7 @@ export function erstelleKarte(G) {
       return { dist: bd - 1, text: 'Schatztruhe öffnen', aktion: () => oeffneTruhe(best) };
     },
     laden(st) {
+      eigenesZiel = null;
       nebel = new Uint8Array(N * N);
       const n = st.nebel;
       if (n && typeof n.daten === 'string') {
@@ -362,6 +426,11 @@ export function erstelleKarte(G) {
         karte._t = 0.2;
         const p = G.spieler.pos;
         aufdecken(p.x, p.z, CONFIG.karte.aufdeckRadius);
+        if (eigenesZiel && Math.hypot(eigenesZiel.x - p.x, eigenesZiel.z - p.z) < CONFIG.karte.zielErreicht) {
+          eigenesZiel = null;
+          G.ui.toast('📍 Ziel erreicht', 2);
+          G.sound.spiele('erfolg');
+        }
         for (const t of truhen) t.mesh.visible = Math.hypot(t.x - p.x, t.z - p.z) < 200;
       }
       karte._z = (karte._z || 0) - dt;

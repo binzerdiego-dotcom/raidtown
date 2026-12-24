@@ -37,6 +37,7 @@ export function erstelleSpieler(G) {
     rennt: false,
     sperre: false,
     ziel: null,
+    aktionGehalten: false,
   };
 
   // Ziel-Schnittstelle für Gegner
@@ -64,7 +65,7 @@ export function erstelleSpieler(G) {
     if (e.code === 'KeyF' && eingabeErlaubt()) sp.angreifen();
   });
   window.addEventListener('keyup', (e) => tasten.delete(e.code));
-  window.addEventListener('blur', () => { tasten.clear(); rechteMaus = false; angriffGehalten = false; });
+  window.addEventListener('blur', () => { tasten.clear(); rechteMaus = false; angriffGehalten = false; sp.aktionGehalten = false; });
 
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('mousedown', (e) => {
@@ -177,6 +178,14 @@ export function erstelleSpieler(G) {
     wisch.id = null;
     angriffGehalten = false;
     rechteMaus = false;
+    sp.aktionGehalten = false;
+  };
+
+  // Wackelt mit der Kamera, je näher am Ort, desto stärker
+  let wackelStaerke = 0;
+  sp.wackeln = (ort, staerke) => {
+    const d = Math.hypot(ort.x - pos.x, ort.z - pos.z);
+    wackelStaerke = Math.max(wackelStaerke, staerke * clamp(1 - d / 40, 0, 1));
   };
 
   // ------------------------------------------------------------ Aktionen
@@ -204,6 +213,7 @@ export function erstelleSpieler(G) {
     sp.leben -= n;
     sp.letzterSchaden = G.zeitGesamt;
     G.ui.schadenBlitz();
+    G.effekte.stoss('getroffen', pos.x, pos.y + 1.2, pos.z);
     G.ui.schwebeText(pos.x, pos.y + 2.4, pos.z, `-${Math.round(n)}`, '#ff6b5a');
     if (sp.leben <= 0) {
       sp.leben = 0;
@@ -250,6 +260,8 @@ export function erstelleSpieler(G) {
   const kameraRichtung = new THREE.Vector3();
   const kameraStrahl = new THREE.Raycaster();
   let aktAbstand = cfg.kameraAbstand;
+  let staubTimer = 0;
+  let weiterSammeln = false;
   const vorwaerts = new THREE.Vector3();
   const rechts = new THREE.Vector3();
   const richtung = new THREE.Vector3();
@@ -293,6 +305,11 @@ export function erstelleSpieler(G) {
       pos.z = clamp(pos.z, -grenze, grenze);
       if (sp.angriffTimer <= 0 || sp.schwung === 0) sp.blick = Math.atan2(richtung.x, richtung.z);
       sp.schritt += dt * (sp.rennt ? 13 : 9);
+      staubTimer -= dt;
+      if (sp.rennt && staubTimer <= 0 && pos.y > -0.1) {
+        staubTimer = 0.16;
+        G.effekte.stoss('staub', pos.x, pos.y + 0.1, pos.z);
+      }
     } else {
       G.kollision(pos, cfg.radius);
     }
@@ -311,25 +328,43 @@ export function erstelleSpieler(G) {
     // Sammeln
     if (sp.aktion) {
       const a = sp.aktion;
+      weiterSammeln = true;
       if (!a.knoten.aktiv) {
         sp.aktion = null;
         G.ui.zeigeFortschritt(null);
       } else {
         const vorher = a.t;
         a.t += dt;
-        if (Math.floor(vorher / 0.45) !== Math.floor(a.t / 0.45)) G.sound.spiele(CONFIG.sammeln[a.knoten.art].rohstoff === 'holz' ? 'hacken' : CONFIG.sammeln[a.knoten.art].rohstoff === 'nahrung' ? 'pfluecken' : 'stein');
+        if (Math.floor(vorher / 0.45) !== Math.floor(a.t / 0.45)) {
+          const roh = CONFIG.sammeln[a.knoten.art].rohstoff, k = a.knoten;
+          G.sound.spiele(roh === 'holz' ? 'hacken' : roh === 'nahrung' ? 'pfluecken' : 'stein');
+          // Späne fliegen an der Seite, auf der die Figur steht
+          const l = Math.hypot(pos.x - k.x, pos.z - k.z) || 1, r = Math.min(k.radius, l);
+          G.effekte.stoss(roh, k.x + ((pos.x - k.x) / l) * r, k.y + 1, k.z + ((pos.z - k.z) / l) * r);
+        }
         G.ui.zeigeFortschritt(a.t / a.dauer);
         if (a.t >= a.dauer) {
           const erg = G.welt.abbauen(a.knoten);
+          let voll = false;
           sp.aktion = null;
           G.ui.zeigeFortschritt(null);
           if (erg) {
             const hinzu = G.rohstoffHinzu({ [erg.rohstoff]: erg.menge }, a.knoten.x, a.knoten.y + 2.5, a.knoten.z);
             G.state.gesammelt[erg.rohstoff] = (G.state.gesammelt[erg.rohstoff] || 0) + hinzu[erg.rohstoff];
+            voll = hinzu[erg.rohstoff] <= 0;
+            const k = a.knoten;
+            if (erg.rohstoff === 'holz') G.effekte.baumFaellt(k, pos.x, pos.z);
+            else G.effekte.stoss(erg.rohstoff === 'nahrung' ? 'nahrung' : 'bruch', k.x, k.y + 0.5, k.z, erg.rohstoff === 'nahrung' ? 2 : 1);
+            if (erg.rohstoff === 'gold') G.effekte.stoss('gold', k.x, k.y + 0.7, k.z, 1.5);
           }
+          if (voll) weiterSammeln = false;
         }
       }
     }
+
+    // Taste gehalten: mit dem nächsten Rohstoff in Reichweite weitermachen, auch nach ein paar Schritten
+    if (!sp.aktionGehalten && !tasten.has('KeyE')) weiterSammeln = false;
+    else if (weiterSammeln && !sp.aktion && !sp.bewegt && eingabeErlaubt()) G.welt.interaktion(pos)?.aktion();
 
     // Höchstes Leben wächst mit der Rathausstufe
     sp.maxLeben = cfg.leben + cfg.lebenProRathausStufe * (G.dorf.rathausStufe() - 1);
@@ -384,6 +419,12 @@ export function erstelleSpieler(G) {
     const bodenCam = Math.max(G.welt.hoehe(cam.position.x, cam.position.z), 0) + 0.7;
     if (cam.position.y < bodenCam) cam.position.y = bodenCam;
     cam.lookAt(kameraZiel);
+    if (wackelStaerke > 0.005) {
+      cam.position.x += (Math.random() - 0.5) * wackelStaerke;
+      cam.position.y += (Math.random() - 0.5) * wackelStaerke;
+      cam.rotation.z += (Math.random() - 0.5) * wackelStaerke * 0.04;
+      wackelStaerke *= Math.exp(-dt * 6);
+    }
   };
 
   sp.kameraZiel = kameraZiel;

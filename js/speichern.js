@@ -25,6 +25,8 @@ export function standardZustand() {
     gesammelt: { holz: 0, stein: 0, nahrung: 0, gold: 0 },
     zeit: CONFIG.welt.startZeit,
     statistik: {},
+    auftrag: 0,
+    ueberfall: { in: CONFIG.ueberfall.ersterNach, abgewehrt: 0 },
   };
 }
 
@@ -34,6 +36,13 @@ const MIGRATIONEN = {
   // Version 0 = Spielstand ohne Versionsnummer (von Hand bearbeitet oder unvollständig).
   0: (d) => {
     d.version = 1;
+    return d;
+  },
+  // Version 2: Aufträge nach dem Tutorial und Überfälle aufs Dorf
+  1: (d) => {
+    d.auftrag = 0;
+    d.ueberfall = { in: CONFIG.ueberfall.ersterNach, abgewehrt: 0 };
+    d.version = 2;
     return d;
   },
 };
@@ -137,6 +146,11 @@ function ergaenze(d) {
   for (const r of ROHSTOFFE) z.gesammelt[r] = Math.max(0, zahlOder(d.gesammelt?.[r], 0));
   z.zeit = ((zahlOder(d.zeit, std.zeit) % 1) + 1) % 1;
   z.statistik = istObjekt(d.statistik) ? { ...d.statistik } : {};
+  z.auftrag = Math.max(0, Math.min(CONFIG.auftraege.length, Math.floor(zahlOder(d.auftrag, 0))));
+  z.ueberfall = {
+    in: Math.max(0, Math.min(CONFIG.ueberfall.pause[1], zahlOder(d.ueberfall?.in, std.ueberfall.in))),
+    abgewehrt: Math.max(0, Math.floor(zahlOder(d.ueberfall?.abgewehrt, 0))),
+  };
   return z;
 }
 
@@ -215,7 +229,7 @@ export function erstelleSpeicher() {
 }
 
 export function ladeEinstellungen() {
-  const std = { lautstaerke: 0.8, musik: 0.5, qualitaet: 'mittel', kamera: 1 };
+  const std = { lautstaerke: 0.8, musik: 0.5, qualitaet: 'mittel', kamera: 1, ueberfaelle: true };
   try {
     const t = localStorage.getItem(CONFIG.einstellungenSchluessel);
     if (!t) return std;
@@ -225,6 +239,7 @@ export function ladeEinstellungen() {
       musik: Math.max(0, Math.min(1, zahlOder(d.musik, std.musik))),
       qualitaet: ['niedrig', 'mittel', 'hoch'].includes(d.qualitaet) ? d.qualitaet : std.qualitaet,
       kamera: Math.max(0.2, Math.min(3, zahlOder(d.kamera, std.kamera))),
+      ueberfaelle: d.ueberfaelle !== false,
     };
   } catch (e) {
     return std;

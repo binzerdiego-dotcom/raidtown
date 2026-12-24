@@ -535,7 +535,7 @@ body:not(.mobil) #mobil { display: none !important; }
   #rohstoffe { max-width: 100vw; top: auto; bottom: calc(4px + var(--sicher-unten)); left: 8px; transform: none; justify-content: flex-start; }
   #aufgabe, body.mobil #aufgabe { width: 190px; font-size: 12px; padding: 6px 8px; }
   #statusBox { width: 230px; }
-  #kampfInfo { font-size: 12px; white-space: normal; width: 90vw; text-align: center; top: calc(100px + var(--sicher-oben)); }
+  #kampfInfo { font-size: 12px; white-space: normal; width: max-content; max-width: 90vw; text-align: center; top: calc(100px + var(--sicher-oben)); }
   #pcTasten { display: none; }
 }
 
@@ -557,8 +557,8 @@ body:not(.mobil) #mobil { display: none !important; }
   body.mobil #knopfMenue { top: calc(186px + var(--sicher-oben)); }
   body.mobil #hinweis { bottom: calc(292px + var(--sicher-unten)); }
   body.mobil #fortschritt { bottom: calc(274px + var(--sicher-unten)); }
-  body.mobil #kampfInfo { top: auto; bottom: calc(330px + var(--sicher-unten)); }
-  body.mobil #toasts { top: calc(var(--aufgabe-unten, 118px) + 132px); }
+  body.mobil #kampfInfo { top: calc(var(--aufgabe-unten, 118px) + 132px); }
+  body.mobil #toasts { top: calc(var(--aufgabe-unten, 118px) + 168px); }
   body.mobil #grosseMeldung { top: 42%; }
 }
 
@@ -594,5 +594,5 @@ body:not(.mobil) #mobil { display: none !important; }
   body.mobil #gmTitel { font-size: 28px; }
   body.mobil #hinweis { bottom: calc(34px + var(--sicher-unten)); }
   body.mobil #fortschritt { bottom: calc(14px + var(--sicher-unten)); }
-  body.mobil #kampfInfo { top: calc(46px + var(--sicher-oben)); width: 46vw; }
+  body.mobil #kampfInfo { top: calc(46px + var(--sicher-oben)); max-width: 46vw; width: max-content; font-size: 12px; white-space: normal; text-align: center; }
 }

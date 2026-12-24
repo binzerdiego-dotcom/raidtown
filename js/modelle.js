@@ -19,6 +19,24 @@ export const F = {
   feind: 0xc0392b, feindDunkel: 0x7d241b, bandit: 0x6d5a3a, banditDunkel: 0x4a3c26,
 };
 
+// Gebäude, Burgen und Lager: Fenster leuchten nachts, Feuer glüht immer. Erkannt werden sie an ihrer Farbe,
+// so bleibt jedes Modell bei einem einzigen Draw Call.
+export const nachtUniform = { value: 0 };
+MAT.leucht = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+MAT.leucht.onBeforeCompile = (sh) => {
+  sh.uniforms.uNacht = nachtUniform;
+  sh.uniforms.uFenster = { value: new THREE.Color(F.fenster) };
+  sh.uniforms.uFeuer = { value: new THREE.Color(F.feuer) };
+  sh.uniforms.uFeuerGelb = { value: new THREE.Color(F.feuerGelb) };
+  sh.fragmentShader = 'uniform float uNacht;\nuniform vec3 uFenster;\nuniform vec3 uFeuer;\nuniform vec3 uFeuerGelb;\n' + sh.fragmentShader.replace(
+    '#include <emissivemap_fragment>',
+    `#include <emissivemap_fragment>
+    float istFenster = 1.0 - step(0.02, distance(vColor.rgb, uFenster));
+    float istFeuer = 1.0 - step(0.02, min(distance(vColor.rgb, uFeuer), distance(vColor.rgb, uFeuerGelb)));
+    totalEmissiveRadiance += istFenster * uNacht * vec3(1.0, 0.55, 0.16) + istFeuer * vColor.rgb * (0.35 + 0.55 * uNacht);`
+  );
+};
+
 const geoCache = new Map();
 function prim(key, fn) {
   let g = geoCache.get(key);
@@ -469,6 +487,41 @@ const BAUER = {
     }
   },
 
+  // Durchgang entlang z, die Mauer schliesst links und rechts (x) an
+  tor(mb, s) {
+    if (s <= 2) {
+      const h = 3.0 + s * 0.3;
+      for (const sx of [-1, 1]) {
+        mb.box(0.36, h, 0.36, sx * 1.3, 0, 0, F.holzDunkel);
+        mb.kegel(0.26, 0.4, sx * 1.3, h, 0, F.holzHell, 6);
+        mb.boxR(0.1, 2.0, 1.05, sx * 1.05, 1.05, 0.62, F.holz, 0, sx * 0.25, 0);
+      }
+      mb.box(3.0, 0.3, 0.4, 0, h - 0.6, 0, F.holz);
+      if (s === 2) {
+        mb.dach(3.2, 0.7, 1.4, 0, h - 0.1, 0, 0xa0522d);
+        mb.box(0.7, 0.7, 0.06, 0, h - 1.2, 0.24, F.spieler);
+      }
+    } else {
+      const h = s === 5 ? 4.4 : 3.6;
+      const stein = s >= 5 ? F.steinHell : F.stein;
+      for (const sx of [-1, 1]) {
+        mb.box(0.55, h, 1.4, sx * 1.22, 0, 0, stein);
+        mb.box(0.65, 0.25, 1.5, sx * 1.22, 0, 0, F.steinDunkel);
+        mb.boxR(0.12, 2.2, 0.95, sx * 0.9, 1.15, 0.95, F.holzDunkel, 0, sx * 0.25, 0);
+      }
+      mb.box(3.0, 0.8, 1.4, 0, h - 0.8, 0, stein);
+      mb.box(3.04, 0.16, 1.44, 0, h - 0.86, 0, F.steinDunkel);
+      if (s >= 4) {
+        for (let i = 0; i < 3; i++) mb.box(0.6, 0.5, 1.4, -1.1 + i * 1.1, h, 0, stein);
+        for (const sz of [-1, 1]) mb.box(0.7, 0.9, 0.05, 0, h - 1.2, sz * 0.74, F.spieler);
+      }
+      if (s >= 5) {
+        for (const sx of [-1, 1]) flagge(mb, sx * 1.3, h, 0, 2, F.gold);
+        for (const sz of [-1, 1]) mb.box(0.7, 0.12, 0.06, 0, h - 0.3, sz * 0.75, F.gold);
+      }
+    }
+  },
+
   wachturm(mb, s) {
     const st = stil(s);
     if (s <= 2) {
@@ -617,6 +670,9 @@ export function figurModell(typ, team) {
     feind: [F.feind, F.feindDunkel],
     bandit: [F.bandit, F.banditDunkel],
     held: [0x2e9a5a, 0x1e6a3e],
+    dorf0: [0xb8763a, 0x7a4a20],
+    dorf1: [0x7a6ab0, 0x4e4080],
+    dorf2: [0x4f8f8a, 0x2f5f5c],
   }[team];
   const [haupt, dunkel] = farben;
 
@@ -647,7 +703,7 @@ export function figurModell(typ, team) {
   arm.box(0.2, 0.64, 0.22, 0, -0.64, 0, haupt);
   arm.box(0.18, 0.16, 0.18, 0, -0.78, 0, F.haut);
 
-  if (typ === 'schwert' || typ === 'bandit' || typ === 'held') {
+  if (typ === 'schwert' || typ === 'bandit' || typ === 'hauptmann' || typ === 'held') {
     arm.boxR(0.07, 0.07, 1.0, 0, -0.72, 0.52, typ === 'held' ? 0xe0e6ee : F.stahl);
     arm.boxR(0.36, 0.09, 0.09, 0, -0.72, 0.05, typ === 'held' ? F.gold : F.holzDunkel);
   }
@@ -679,6 +735,18 @@ export function figurModell(typ, team) {
     koerper.box(0.76, 0.2, 0.44, 0, 1.4, 0, F.eisen);
     arm.boxR(0.08, 0.08, 1.2, 0, -0.72, 0.62, F.holzDunkel);
     arm.boxR(0.12, 0.6, 0.4, 0, -0.72, 1.15, F.stahl);
+  }
+  if (typ === 'bewohner') {
+    koerper.zyl(0.36, 0.06, 0, 1.76, 0, F.stroh, 8);
+    koerper.kegel(0.24, 0.24, 0, 1.8, 0, F.stroh, 8);
+    koerper.box(0.5, 0.5, 0.05, 0, 0.88, 0.2, F.stoff);
+    arm.boxR(0.06, 0.06, 0.7, 0, -0.72, 0.3, F.holzHell);
+    arm.boxR(0.12, 0.3, 0.14, 0, -0.72, 0.62, F.eisen);
+  }
+  if (typ === 'hauptmann') {
+    koerper.kegel(0.42, 0.3, 0, 1.76, 0, 0x5a1a1a, 6);
+    koerper.box(0.7, 1.1, 0.07, 0, 0.65, -0.24, 0x8a1f1f);
+    koerper.box(0.74, 0.16, 0.44, 0, 1.42, 0, F.gold);
   }
   if (typ === 'bandit' || typ === 'banditBogen') {
     koerper.box(0.46, 0.12, 0.46, 0, 1.68, 0, 0x8a2a2a);
@@ -854,8 +922,9 @@ export function pfeilModell() {
   return mb.fertig();
 }
 
+// Ring am Boden mit Radius 1, zeigt an, wo ein Wuchtschlag landet
 export function zielRingModell() {
-  const g = new THREE.RingGeometry(0.9, 1.1, 24);
+  const g = new THREE.RingGeometry(0.88, 1, 32);
   g.rotateX(-Math.PI / 2);
   return g;
 }
