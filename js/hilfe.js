@@ -61,6 +61,12 @@ export function winkelDiff(a, b) {
   return d;
 }
 
+// Himmelsrichtung eines Vektors auf der Karte (Norden = -z)
+const RICHTUNGEN = ['Süden', 'Südosten', 'Osten', 'Nordosten', 'Norden', 'Nordwesten', 'Westen', 'Südwesten'];
+export function himmelsrichtung(dx, dz) {
+  return RICHTUNGEN[((Math.round(Math.atan2(dx, dz) / (Math.PI / 4)) % 8) + 8) % 8];
+}
+
 export function zahl(n) {
   return Math.floor(n).toLocaleString('de-DE');
 }

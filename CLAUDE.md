@@ -10,20 +10,31 @@ An diesem Repository arbeiten zwei Personen mit eigenen Claude-Accounts. Diese D
 
 Nach jeder Änderung aktualisieren: erledigte Schritte abhaken, Offenes ehrlich notieren.
 
+Feinschliff (erledigt): Truppen finden um Burgen und durchs Dorf (vorher blieben sie an Mauern hängen, ein Angriff von hinten machte keinen Schaden), kämpfen in der Burg weiter, auch wenn der Spieler draussen steht, wehren sich beim Folgen gegen Schützen und verdecken die Figur nicht mehr. Kaserne: 5 auf einmal, Ausbildung abbrechen, Truppen entlassen, höhere Stufen bilden schneller aus. Alle Mauern auf einmal ausbauen, Abriss zurücknehmen (12 Sekunden, Taste Z). Fünf neue Aufgaben, Abschluss mit Bilanz nach der letzten Burg. Sicherung im Import-Fenster zurückholen, Warnung, wenn der Browser nicht speichern kann. Maus sperrt sich nach jedem Fenster von selbst wieder, Vollbild, Wind in Schnee, Sand und Asche. Geprüft mit Playwright in Chromium: Tutorial, alle 10 Burgen (jede Himmelsrichtung kam vor), alle 19 Lager, 3 Überfälle, Neuladen mitten im Überfall, Rückzug, Niederlage, Spielende, alter und kaputter Spielstand, Export, Import, Pixel-7-Emulator hoch und quer.
+
+Grafik und Stimmung (erledigt): Himmel mit Sonne und Mond, neues Meer, Dorfwege, Laternen, Wind, Blumenwiesen, Tiere, Schaudorf hinter dem Startmenü. Reine Dekoration, der Spielstand hat sich nicht geändert. Geprüft mit Playwright in Chromium: Tutorial, 94 Gebäude gebaut, verschoben, gedreht und abgerissen, alle 5 Burgen, Lager, Truhe, Niederlage, Speichern, Import, alter und kaputter Spielstand, Pixel-7-Emulator hoch und quer. Im Software-Rendering braucht ein Bild auf "niedrig" etwa ein Drittel länger als vorher. Auf einer echten Grafikkarte und auf einem echten Handy ist das noch nicht gemessen.
+
 - [x] 1. Insel, Figur, Kamera, Steuerung
 - [x] 2. Rohstoffe und Dorfbau mit Upgrades
 - [x] 3. Karte mit Nebel und Erkundung
 - [x] 4. Truppen, Burgen und Kampf
 - [x] 5. Speichern, Tutorial, Sound, Feinschliff
+- [x] 6. Nächtliche Überfälle, Heldenstufe, Aufgabenbuch, Schnellreise, Ausweichrolle, lebendiges Dorf, neue Balance
 
-Alle fünf Schritte sind spielbar. Geprüft wurde automatisiert mit Playwright in Chromium (Software-Rendering, ohne Grafikkarte): Start, Tutorial komplett, alle 46 Gebäudestufen, alle 5 Burgen besiegt, Lager, Truhen, Rückzug, Niederlage, Speichern, Laden, Export, Import, alter und kaputter Spielstand, Handy-Bedienung im Pixel-7-Emulator hoch und quer. Keine Fehler in der Konsole.
+Alle Schritte sind spielbar. Geprüft wurde automatisiert mit Playwright in Chromium (Software-Rendering, ohne Grafikkarte): Start, Tutorial komplett, alle Gebäudestufen, alle 5 Burgen besiegt, 10 verschiedene Überfälle (mit und ohne Mauern, Türme, Truppen, Spieler), Lager, Truhen, Rückzug, Niederlage, Schnellreise, Wegpunkt, Speichern, Laden, Export, Import, Spielstand aus Version 1, kaputter Spielstand, Handy-Bedienung im Pixel-7-Emulator hoch und quer. Keine Fehler in der Konsole.
 
 Offen oder bekannte Fehler:
-- Nicht auf echten Geräten getestet: kein echtes Handy, kein Firefox, kein Safari. Die Bildrate wurde nur im Software-Rendering gemessen (etwa 12 FPS, ohne Grafikkarte), nicht am Laptop oder Handy.
-- Keine echte Wegfindung: Truppen und Gegner laufen direkt aufs Ziel zu und können kurz an Bäumen oder Felsen hängen. Wer zu weit zurückfällt, wird zum Spieler versetzt.
+- Nicht auf echten Geräten getestet: kein echtes Handy, kein Firefox, kein Safari. Die Bildrate wurde nur im Software-Rendering gemessen (etwa 12 FPS, ohne Grafikkarte), nicht am Laptop oder Handy. Die automatische Auflösung (senkt bei Ruckeln die Schärfe) ist deshalb nur auf Fehler geprüft, nicht auf ihre Wirkung.
+- Wege suchen Figuren nur im Dorf (`js/wege.js`) und um Burgen (`js/umweg.js`). Um Bäume, Felsen und Lava weichen sie seitlich aus, wenn sie hängen bleiben. Wer zu weit zurückfällt, wird zum Spieler versetzt.
+- Wer die Seite mitten in einem Überfall neu lädt, beendet ihn. Was die Banditen gerade wegtragen, kommt zurück.
 - Bäume zwischen Kamera und Figur werden ausgeblendet, ihre Kollision bleibt aber bestehen.
-- Balance nur mit automatisierten Kämpfen geprüft (Werte in `CONFIG.burgen` und `CONFIG.truppen`). Die Zeiten "erstes Gebäude nach 1 Minute" und "erste Burg nach 10 Minuten" sind geschätzt, nicht mit echten Spielern gemessen.
-- Abriss lässt sich nicht rückgängig machen (die Hälfte der Kosten kommt zurück).
+- Balance nur mit automatisierten Kämpfen geprüft (Werte in `CONFIG.burgen`, `CONFIG.truppen` und `CONFIG.ueberfall`). Neue Töne sind nur auf Fehler geprüft, nicht angehört. Die Zeiten "erstes Gebäude nach 1 Minute" und "erste Burg nach 10 Minuten" sind geschätzt, nicht mit echten Spielern gemessen.
+- Der letzte Abriss lässt sich nur 12 Sekunden lang zurücknehmen. Danach ist er endgültig (die Hälfte der Kosten kommt zurück).
+- Vollbild gibt es auf dem iPhone nicht, Safari erlaubt es dort nur für Videos.
+
+Neue Gebiete (erledigt): Frostland im Norden, Wüste im Südwesten, Vulkan im Südosten. Dazu 5 Burgen (jetzt 10), 9 Lager, 15 Truhen, 8 sammelbare Pflanzen und Steine, 3 Gegner (Frostwolf, Sandskorpion, Glutgolem), Wetter, Lavaseen und Wahrzeichen mit besonderen Truhen. Geprüft mit Playwright in Chromium: alle Orte zu Fuss erreichbar, neue Burgen und Lager besiegt, Truhen, Sammeln, Lava, alter und kaputter Spielstand, Pixel-7-Emulator hoch und quer. Dorf, alte Burgen, Lager und Truhen stehen am selben Platz wie vorher.
+- Alte Küsten, die jetzt an neues Land grenzen, haben sich verändert (etwa 5 % der alten Landfläche, dort bis zu 8,5 m höher, dazu Farbübergänge). Im Dorf hat sich die Höhe nirgends geändert.
+- Lava hält Truppen und Gegner nur auf, sie nehmen keinen Schaden. Nur der Spieler verbrennt sich am Rand.
 
 ## Zusammenarbeit
 
@@ -56,21 +67,44 @@ Offen oder bekannte Fehler:
 | `js/main.js` | Start und Spielschleife |
 | `js/config.js` | alle Kosten, Zeiten und Werte (`CONFIG`) |
 | `js/regions.js` | Liste aller Gebiete (`REGIONS`) |
-| `js/welt.js` | Insel, Meer, Pflanzen, Tag und Nacht |
+| `js/welt.js` | Insel, Pflanzen, Tag und Nacht |
+| `js/stimmung.js` | fasst die Dekoration zusammen (Himmel, Wege, Lichter, Natur), Schaudorf fürs Startmenü |
+| `js/himmel.js` | Himmelskuppel, Sonne, Mond, Farbstimmung des Bildes |
+| `js/meer.js` | Meer mit Tiefenfarben, Schaum und Glitzern |
+| `js/pfade.js` | Wege im Dorf, entstehen von selbst aus den Gebäuden |
+| `js/lichter.js` | Laternen im Dorf, Fackeln an den Burgtoren |
+| `js/natur.js` | Wind in den Pflanzen, Blumenwiesen, Schmetterlinge, Vögel, Glühwürmchen |
 | `js/spieler.js` | Figur, Kamera, Steuerung |
 | `js/dorf.js` | Gebäude, Baumenü, Upgrades, Produktion |
 | `js/karte.js` | Minikarte, grosse Karte, Nebel |
 | `js/kampf.js` | Truppen, Burgen, Kampf |
+| `js/ueberfall.js` | nächtliche Überfälle auf das Dorf |
+| `js/wege.js` | Wegsuche auf dem Dorfraster |
+| `js/umweg.js` | Umwege für Truppen und Gegner: um Burgen herum, zwischen Gebäuden durch |
+| `js/held.js` | Heldenstufe und Erfahrung |
+| `js/aufgaben.js` | Aufgaben nach dem Tutorial, Aufgabenbuch, Wegweiser, Bilanz und Spielende |
+| `js/reise.js` | Schnellreise ins Dorf und zu eigenen Burgen |
+| `js/leben.js` | Bewohner, Schornsteinrauch, Lagerfeuer (nur Dekoration) |
+| `js/effekte.js` | Funken, Staub, Rauch, Warnkreise, Kamerawackeln |
 | `js/ui.js` | Menüs, Anzeigen, Tutorial |
 | `js/speichern.js` | Laden, Speichern, Export, Import |
 | `js/sound.js` | Geräusche und Musik |
 | `js/modelle.js` | alle Modelle aus einfachen Formen (Gebäude je Stufe, Figuren, Burgen, Pflanzen) |
+| `js/wetter.js` | Schnee, Sandsturm, Ascheregen je Gebiet (Werte in `CONFIG.wetter`) |
+| `js/lava.js` | Lavaseen, Lichtschein, Rauch über dem Krater, Verbrennung |
 | `js/hilfe.js` | kleine Hilfsfunktionen (Zufall mit Startwert, Rauschen, Texte) |
 
 ### Hinweise für Änderungen
 
-- Neues Gebiet: einen Eintrag in `REGIONS` (`js/regions.js`) anhängen, die Kommentare dort erklären die Felder. Burgen brauchen eine neue, eindeutige `id`. Die Insel wird aus dem festen Startwert erzeugt, das Dorf in der Mitte bleibt unverändert. Freier Platz für ein weiteres Gebiet liegt etwa bei x -165, z 150 mit Radius 110 (dort getestet: alter Spielstand lädt, Dorf und eroberte Burgen bleiben erhalten).
+- Neues Gebiet: einen Eintrag in `REGIONS` (`js/regions.js`) anhängen, die Kommentare dort erklären die Felder. Burgen und besondere Truhen brauchen eine neue, eindeutige `id`. Die Insel wird aus dem festen Startwert erzeugt, das Dorf in der Mitte bleibt unverändert. Alle sechs Plätze rund ums Dorf sind belegt: Für ein siebtes Gebiet muss `CONFIG.welt.halbeGroesse` wachsen (in Schritten von 20), der Kartennebel alter Spielstände wird dabei umgerechnet.
+- Neue Pflanze oder neuer Stein: Modell in `VEG` (`js/modelle.js`), Werte in `CONFIG.sammeln`. Hohe Gewächse zusätzlich in `KRONE` (`js/welt.js`), steile Standorte in `steilGrenze`. Ohne Eintrag in `CONFIG.sammeln` ist es reine Deko.
+- Neuer Gegner: Werte in `CONFIG.gegner` (mit `angriffsKat` und `zielKat`), Körper in `WESEN` (`js/modelle.js`), dann in `typen` eines Gebiets eintragen.
 - Spielstand: `CONFIG.version` erhöhen und in `js/speichern.js` einen Eintrag in `MIGRATIONEN` ergänzen, wenn sich der Aufbau des Spielstands ändert. `ergaenze()` füllt fehlende Felder auf und lässt unbekannte Burgen stehen.
+- Der Spielstand hat Version 2 (seit Heldenstufe, Aufgaben, Überfällen und Wegpunkt). Neue Felder oben im Zustand müssen auch in `ergaenze()` stehen, sonst gehen sie beim Laden verloren.
+- Neue Aufgabe: einen Eintrag in `CONFIG.aufgaben` anhängen. Die `id` steht im Spielstand und darf sich nie ändern. Neue Arten kommen in `MESSUNG` (`js/aufgaben.js`) dazu. `ziel: 'alle'` bei Burgen zählt neue Gebiete von selbst mit.
+- Neues Wetter: Werte in `CONFIG.wetter`, das Windgeräusch dazu in `CONFIG.windklang`.
+- Wegsuche ist teuer: `wegpunkt()` in `js/kampf.js` merkt sich den Weg jeder Truppe für etwa 0,2 Sekunden. Nicht pro Bild neu rechnen, sonst ruckelt es mit grossen Trupps.
+- Mauern: Spieler, Truppen und Bewohner klettern darüber, nur Banditen werden aufgehalten. So kann sich niemand selbst einsperren.
 - Zum Untersuchen im Browser: `window.__G` enthält den ganzen Spielzustand.
 
 ## Spieldesign
@@ -78,17 +112,19 @@ Offen oder bekannte Fehler:
 ### Grafik
 - Farbenfroher Low-Poly-Stil, weiche Schatten, animiertes Meer, leichter Nebel, Tag-Nacht-Wechsel.
 - Gebäude sehen auf jeder Stufe sichtbar anders aus.
+- Im Dorf verbinden Wege das Rathaus mit jeder Haustür. Ihr Belag wird mit der Rathausstufe besser. Nachts leuchten Laternen und Fackeln.
+- Dekoration bleibt billig: gemalter Lichtschein statt echter Lichtquellen, gleiche Dinge in einem InstancedMesh, auf "niedrig" weniger davon (Werte in `CONFIG.natur` und `CONFIG.pfade`).
 
 ### Steuerung
 - Figur in der Third-Person-Ansicht, frei laufend.
-- PC: WASD laufen, Shift rennen, Maus Kamera, E interagieren, B Baumenü, M Karte.
+- PC: WASD laufen, Shift rennen, Maus Kamera, E interagieren (halten sammelt weiter), F oder Klick angreifen, Leertaste ausweichen, B Baumenü, M Karte, J Aufgabenbuch, Z Abriss zurücknehmen.
 - Handy: Joystick links, Wischen für die Kamera, grosse Knöpfe rechts.
 
 ### Welt
 - Eine grosse Insel, vom Meer begrenzt, aufgebaut aus einem Raster von Feldern (Chunks).
-- Dorf in der Mitte. Startgebiete: Wald, Strand, Berge.
+- Dorf in der Mitte. Startgebiete: Wald, Strand, Berge. Dazugekommen: Frostland, Wüste, Vulkan.
 - Jedes Gebiet steht in `REGIONS`: Name, Position, Farben, Rohstoffe, Gegner, Burgen, Schwierigkeit.
-- **Wichtig:** Neue Gebiete (Schnee, Wüste, Vulkan) kommen nur durch einen neuen Eintrag in `REGIONS` dazu. Alte Spielstände und Dörfer dürfen dabei nie kaputtgehen.
+- **Wichtig:** Neue Gebiete kommen nur durch einen neuen Eintrag in `REGIONS` dazu. Alte Spielstände und Dörfer dürfen dabei nie kaputtgehen.
 
 ### Dorf
 - Rohstoffe: Holz, Stein, Nahrung, Gold.
@@ -97,17 +133,32 @@ Offen oder bekannte Fehler:
 - 5 Stufen pro Gebäude. Die Rathausstufe begrenzt alle anderen.
 - Grundstück in Schritten gegen Gold vergrössern.
 - Produktion läuft auch offline weiter, höchstens 8 Stunden.
+- Bewohner laufen herum, arbeiten und gehen nachts schlafen. Nachts leuchten die Fenster.
+- Höhere Kasernenstufen bilden schneller aus, zwei Kasernen arbeiten zusammen. Truppen lassen sich entlassen (halbe Kosten zurück).
+- Mauern lassen sich alle auf einmal ausbauen.
+- Ein grüner Pfeil über einem Gebäude zeigt, dass der Ausbau gerade möglich ist.
+
+### Überfälle
+- Ab der ersten eroberten Burg kommen jede zweite Nacht Banditen, mit Vorwarnung und Himmelsrichtung. Nie während eines Burgangriffs. In den Einstellungen abschaltbar.
+- Sie laufen zum Rathaus, stehlen zusammen höchstens 15 % der Vorräte und fliehen. Wer einen fliehenden Banditen erwischt, bekommt die Beute zurück.
+- Mauern halten sie auf, eine Lücke lenkt sie um, Wachtürme schiessen auf sie. Kein Gebäude geht dauerhaft kaputt, eingerissene Mauern stehen danach wieder.
+
+### Held und Aufgaben
+- Erfahrung für besiegte Gegner, Burgen, Truhen und abgewehrte Überfälle. 10 Stufen, jede bringt mehr Schaden und Leben.
+- Nach dem Tutorial 28 Aufgaben mit Belohnung. Wer alle Burgen erobert, sieht einmal den Abschluss mit seiner Bilanz und kann weiterspielen. Ein Wegweiser zeigt zum aktuellen Ziel, bei Burgen immer zur schwächsten freien.
 
 ### Erkunden
 - Unentdecktes liegt auf der Karte im Nebel und wird beim Erkunden aufgedeckt.
 - Burgen erscheinen erst auf der Karte, wenn man in ihrer Nähe war.
 - Dazu Schatztruhen, Rohstoffe und kleine Gegnerlager.
+- Auf der Karte: Klick aufs Dorf oder eine eigene Burg zum Reisen (nicht im Kampf), Klick auf eine freie Stelle für einen Wegpunkt.
 
 ### Burgen und Kampf
-- 5 Burgen am Start. Je weiter vom Dorf entfernt, desto stärker.
+- 10 Burgen (5 davon in den neuen Gebieten). Je weiter vom Dorf entfernt, desto stärker.
 - Vor dem Angriff anzeigen: Stufe, Verteidigung, mögliche Beute.
 - Truppen: Schwertkämpfer, Bogenschütze, Schildträger, Rammbock, jede mit klaren Stärken und Schwächen.
-- Kampf direkt in der Welt. Truppen folgen dem Spieler und greifen selbst an. Befehle: Angreifen, Folgen, Rückzug. Der Spieler kämpft mit.
+- Kampf direkt in der Welt. Truppen folgen dem Spieler und greifen selbst an. Befehle: Angreifen, Folgen, Rückzug. Der Spieler kämpft mit: jeder dritte Hieb ist stärker, die Ausweichrolle macht kurz unverwundbar.
+- Der Burgherr holt zu einem Wuchtschlag aus. Ein roter Kreis warnt, dann ausweichen.
 - Burgen haben Mauern, Tor, Türme, Wachen und einen Burgherrn als Boss.
 - Sieg: Beute, und die Burg bringt laufend Gold. Niederlage: Truppen verloren, Dorf bleibt unbeschädigt.
 

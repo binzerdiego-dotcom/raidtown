@@ -2,13 +2,23 @@
 import * as THREE from 'three';
 import { CONFIG, ROHSTOFFE, ROHSTOFF_SYMBOL } from './config.js';
 import { erstelleWelt } from './welt.js';
+import { erstelleWetter } from './wetter.js';
+import { erstelleLava } from './lava.js';
 import { erstelleSpieler } from './spieler.js';
 import { erstelleDorf } from './dorf.js';
 import { erstelleKampf } from './kampf.js';
 import { erstelleKarte } from './karte.js';
 import { erstelleUI } from './ui.js';
+import { stelleFarbenEin } from './himmel.js';
+import { erstelleStimmung, schaudorf } from './stimmung.js';
 import { erstelleSound } from './sound.js';
 import { erstelleSpeicher, standardZustand, ladeEinstellungen } from './speichern.js';
+import { erstelleEffekte } from './effekte.js';
+import { erstelleHeld } from './held.js';
+import { erstelleAufgaben } from './aufgaben.js';
+import { erstelleReise } from './reise.js';
+import { erstelleUeberfall } from './ueberfall.js';
+import { erstelleLeben } from './leben.js';
 
 window.__raidtownGestartet = true;
 
@@ -51,6 +61,7 @@ try {
 }
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+stelleFarbenEin(renderer);
 renderer.setSize(window.innerWidth, window.innerHeight);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.3, 480);
@@ -115,10 +126,40 @@ G.kollision = (pos, r) => {
   G.kampf.kollision(pos, r);
 };
 
+// Auflösung: Obergrenze aus der Grafikqualität, bei Ruckeln automatisch weniger
+let schaerfe = 1;
+function setzeAufloesung() {
+  const pr = Math.min(window.devicePixelRatio || 1, CONFIG.welt.pixelRatio[G.einstellungen.qualitaet] ?? 1.25);
+  renderer.setPixelRatio(pr * schaerfe);
+}
+const messung = { zeit: 0, bilder: 0, gut: 0 };
+function passeAufloesungAn(echtDt) {
+  const c = CONFIG.welt.autoAufloesung;
+  // Sehr lange Pausen (Tab im Hintergrund, Laden) sagen nichts über die Grafikkarte
+  if (!G.einstellungen.autoAufloesung || G.modus !== 'spiel' || echtDt > 0.5) { messung.zeit = 0; messung.bilder = 0; return; }
+  messung.zeit += echtDt;
+  messung.bilder++;
+  if (messung.zeit < c.pruefenAlle) return;
+  const fps = messung.bilder / messung.zeit;
+  messung.zeit = 0;
+  messung.bilder = 0;
+  if (fps < c.langsam && schaerfe > c.min) {
+    schaerfe = Math.max(c.min, schaerfe - c.schritt);
+    messung.gut = -6; // nach dem Senken eine Weile nicht wieder erhöhen, sonst pendelt es
+    setzeAufloesung();
+  } else if (fps > c.schnell && schaerfe < 1) {
+    messung.gut++;
+    if (messung.gut >= 3) {
+      schaerfe = Math.min(1, schaerfe + c.schritt);
+      messung.gut = 0;
+      setzeAufloesung();
+    }
+  }
+}
+
 G.setzeQualitaet = (q) => {
-  const pr = Math.min(window.devicePixelRatio || 1, CONFIG.welt.pixelRatio[q] ?? 1.25);
-  renderer.setPixelRatio(pr);
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  schaerfe = 1;
+  setzeAufloesung();
   G.welt.setzeQualitaet(q);
   camera.far = 480;
   camera.updateProjectionMatrix();
@@ -140,10 +181,11 @@ G.pruefeTutorial = () => {
     if (fertig) {
       st.tutorial++;
       G.ui.aufgabeErledigt();
+      G.aufgaben.neuesZiel();
       if (st.tutorial < CONFIG.tutorial.length) {
         G.ui.toast(`✅ Aufgabe erledigt! Neu: ${CONFIG.tutorial[st.tutorial].text}`, 4);
       } else {
-        G.ui.toast('🎉 Tutorial geschafft! Erobere jetzt alle Burgen der Insel.', 5);
+        G.ui.toast('🎉 Einstieg geschafft! Neue Aufgaben mit Belohnung warten im Aufgabenbuch.', 5);
       }
       G.sound.spiele('erfolg');
     } else {
@@ -153,13 +195,20 @@ G.pruefeTutorial = () => {
   G.ui.aktualisiereAufgabe();
 };
 
+let speicherWarnung = false; // nur einmal melden, nicht alle 15 Sekunden
 G.speichern = () => {
   if (G.modus !== 'spiel' && G.modus !== 'pause') return false;
   G.spieler.speichern(G.state);
   G.kampf.speichern(G.state);
   G.karte.speichern(G.state);
   G.state.zeit = G.welt.zeit;
-  return G.speicher.speichern(G.state);
+  const ok = G.speicher.speichern(G.state);
+  if (!ok && !speicherWarnung) {
+    speicherWarnung = true;
+    G.ui.toast('⚠️ Dein Browser lässt das Speichern nicht zu (privates Fenster oder Speicher voll). Sichere den Spielstand im Menü mit „Spielstand exportieren“.', 10);
+  }
+  if (ok) speicherWarnung = false;
+  return ok;
 };
 
 // ------------------------------------------------------------ Interaktion
@@ -189,6 +238,9 @@ G.starteSpiel = (zustand) => {
   G.spieler.laden(zustand);
   G.kampf.laden(zustand);
   G.karte.laden(zustand);
+  G.ueberfall.laden();
+  G.leben.laden();
+  G.aufgaben.laden();
   G.dorf.produziere(true);
   G.ui._letztesGebiet = undefined;
   G.ui.zeigeHud();
@@ -226,19 +278,30 @@ G.zumMenue = () => {
 function aufbauen() {
   G.sound = erstelleSound(G);
   G.speicher = erstelleSpeicher();
+  G.effekte = erstelleEffekte(G);
+  G.held = erstelleHeld(G);
+  G.aufgaben = erstelleAufgaben(G);
+  G.reise = erstelleReise(G);
+  G.ueberfall = erstelleUeberfall(G);
+  G.leben = erstelleLeben(G);
   G.welt = erstelleWelt(G);
+  G.wetter = erstelleWetter(G);
+  G.lava = erstelleLava(G);
   G.ui = erstelleUI(G);
   G.spieler = erstelleSpieler(G);
   G.dorf = erstelleDorf(G);
   G.kampf = erstelleKampf(G);
   G.karte = erstelleKarte(G);
+  G.stimmung = erstelleStimmung(G);
   G.setzeQualitaet(G.einstellungen.qualitaet);
 
-  // Hintergrund fürs Menü: das Dorf mit Rathaus
+  // Hintergrund fürs Menü: das eigene Dorf, beim ersten Besuch ein Schaudorf
+  G.state = G.speicher.laden() || schaudorf();
   G.dorf.laden(G.state);
   G.kampf.laden(G.state);
   G.karte.laden(G.state);
   G.spieler.laden(G.state);
+  G.ueberfall.laden();
   G.modus = 'menue';
   G.ui.zeigeStartMenue();
   document.getElementById('ladeAnzeige').classList.add('versteckt');
@@ -262,15 +325,23 @@ let menueWinkel = 0.6;
 
 function schleife() {
   requestAnimationFrame(schleife);
-  const dt = Math.min(0.1, uhr.getDelta());
+  const echtDt = uhr.getDelta();
+  const dt = Math.min(0.1, echtDt);
+  passeAufloesungAn(echtDt);
   try {
     if (G.modus === 'spiel') {
       G.zeitGesamt += dt;
       G.spieler.update(dt);
       G.dorf.update(dt);
+      G.ueberfall.update(dt);
       G.kampf.update(dt);
+      G.aufgaben.update(dt);
       G.karte.update(dt);
       G.welt.update(dt, G.spieler.pos);
+      G.leben.update(dt, G.spieler.pos);
+      G.effekte.update(dt);
+      G.sound.umgebung(dt, G.welt.tageslicht > 0.4, G.spieler.pos.y < 2.2, G.wetter.staerke > 0.3 ? G.wetter.art : null);
+      G.state.statistik.spielzeit = (Number(G.state.statistik.spielzeit) || 0) + dt;
       interaktionTimer -= dt;
       if (interaktionTimer <= 0) {
         interaktionTimer = 0.15;
@@ -288,11 +359,18 @@ function schleife() {
     } else if (G.modus === 'menue') {
       menueWinkel += dt * 0.05;
       menueZiel.set(0, 3, 0);
-      camera.position.set(Math.sin(menueWinkel) * 70, 38, Math.cos(menueWinkel) * 70);
+      camera.position.set(Math.sin(menueWinkel) * 47, 21, Math.cos(menueWinkel) * 47);
       camera.lookAt(menueZiel);
       G.welt.update(dt, menueZiel);
+      G.leben.update(dt, menueZiel);
+      G.effekte.update(dt);
     }
+    // Nach welt.update(), denn das Wetter färbt Himmel und Nebel ein
+    G.wetter.update(G.modus === 'pause' ? dt * 0.2 : dt, G.modus === 'menue' ? menueZiel : G.spieler.pos);
+    if (G.modus === 'spiel') G.lava.update(dt, G.spieler.pos);
+    G.sound.windklang(dt, G.modus === 'spiel' ? G.wetter.art : null, G.wetter.staerke);
     G.ui.update(dt);
+    G.stimmung.update(G.modus === 'pause' ? dt * 0.2 : dt, G.modus === 'menue' ? menueZiel : G.spieler.pos);
   } catch (e) {
     console.error(e);
     zeigeFehler(e.message);

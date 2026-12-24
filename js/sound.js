@@ -1,4 +1,5 @@
 // Geräusche und Musik, komplett mit der Web Audio API erzeugt.
+import { CONFIG } from './config.js';
 
 export function erstelleSound(G) {
   let ctx = null;
@@ -85,6 +86,16 @@ export function erstelleSound(G) {
   const KLAENGE = {
     klick: () => ton(720, 0.05, 'square', 0.05),
     schwung: () => rauschen(0.16, 0.18, 900, 'bandpass', 0, 2600),
+    schwungStark: () => { rauschen(0.24, 0.26, 600, 'bandpass', 0, 3200); ton(150, 0.16, 'triangle', 0.12, 0, 320); },
+    rolle: () => rauschen(0.26, 0.2, 500, 'bandpass', 0, 1400),
+    warnung: () => { ton(330, 0.16, 'sawtooth', 0.1, 0, 440); ton(330, 0.16, 'sawtooth', 0.1, 0.2, 440); },
+    wucht: () => { ton(70, 0.6, 'sine', 0.7, 0, 26); rauschen(0.5, 0.45, 700, 'lowpass', 0, 90); },
+    aufstieg: () => arpeggio([523, 659, 784, 1047, 1319, 1568], 0.07, 'triangle', 0.18, 0.4),
+    reise: () => rauschen(0.7, 0.16, 300, 'bandpass', 0, 1800),
+    vogel: () => { const f = 2200 + Math.random() * 1400; for (let i = 0; i < 2 + Math.floor(Math.random() * 3); i++) ton(f, 0.07, 'sine', 0.035, i * 0.11, f * (1.1 + Math.random() * 0.3)); },
+    grille: () => { for (let i = 0; i < 5; i++) ton(4300, 0.03, 'sine', 0.014, i * 0.055); },
+    grollen: () => { ton(48, 2.2, 'sine', 0.22, 0, 30, sfx, 0.5); rauschen(0.98, 0.14, 130, 'lowpass', 0.2, 50); },
+    welle: () => rauschen(0.98, 0.05, 420, 'lowpass', 0, 200),
     treffer: () => { ton(170, 0.12, 'square', 0.12, 0, 70); rauschen(0.07, 0.18, 2500, 'highpass'); },
     hacken: () => { ton(240, 0.09, 'triangle', 0.3, 0, 120); rauschen(0.06, 0.25, 1600); },
     stein: () => { ton(950, 0.06, 'square', 0.08, 0, 520); rauschen(0.08, 0.22, 3800, 'highpass'); },
@@ -152,22 +163,80 @@ export function erstelleSound(G) {
     }
   }
 
+  // ------------------------------------------------------------ Wind in Schnee, Sand und Asche
+  // Ein einziges Rauschen läuft dauernd mit, gesteuert werden nur Tonhöhe und Lautstärke
+  let wind = null;
+  let windTimer = 0;
+  function starteWind() {
+    const laenge = ctx.sampleRate * 4;
+    const puffer = ctx.createBuffer(1, laenge, ctx.sampleRate);
+    const d = puffer.getChannelData(0);
+    for (let i = 0; i < laenge; i++) d[i] = Math.random() * 2 - 1;
+    const q = ctx.createBufferSource();
+    q.buffer = puffer;
+    q.loop = true;
+    const f = ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.Q.value = 1.1;
+    const g = ctx.createGain();
+    g.gain.value = 0;
+    q.connect(f);
+    f.connect(g);
+    g.connect(sfx);
+    q.start();
+    wind = { f, g };
+  }
+
+  // art: Wetter des Gebiets oder null, staerke 0 bis 1
+  function windklang(dt, art, staerke) {
+    windTimer -= dt;
+    if (windTimer > 0 || !ctx || ctx.state !== 'running') return;
+    windTimer = 0.25;
+    const c = art && staerke > 0.02 ? CONFIG.windklang[art] : null;
+    if (!c && !wind) return;
+    if (!wind) starteWind();
+    const t = ctx.currentTime;
+    // Zwei langsame Wellen übereinander, damit sich die Böen nicht hörbar wiederholen
+    const boe = 0.5 + 0.3 * Math.sin(t * 0.61) + 0.2 * Math.sin(t * 1.37 + 1);
+    wind.g.gain.setTargetAtTime(c ? c.laut * staerke * (0.35 + 0.65 * boe) : 0, t, 0.5);
+    if (c) wind.f.frequency.setTargetAtTime(c.freq * (1 + c.schwankung * (boe * 2 - 1)), t, 0.6);
+  }
+
+  let umgebungIn = 2;
+  let welleIn = 1;
+
+  function spiele(name) {
+    if (!ctx || ctx.state !== 'running' || !KLAENGE[name]) return;
+    const jetzt = performance.now();
+    if (letzteZeit[name] && jetzt - letzteZeit[name] < 45) return;
+    letzteZeit[name] = jetzt;
+    try {
+      KLAENGE[name]();
+    } catch (e) {
+      // Ein einzelner Ton darf das Spiel nie anhalten
+    }
+  }
+
   return {
     init,
     setzeLautstaerke,
-    spiele(name) {
-      if (!ctx || ctx.state !== 'running' || !KLAENGE[name]) return;
-      const jetzt = performance.now();
-      if (letzteZeit[name] && jetzt - letzteZeit[name] < 45) return;
-      letzteZeit[name] = jetzt;
-      try {
-        KLAENGE[name]();
-      } catch (e) {
-        // Ein einzelner Ton darf das Spiel nie anhalten
-      }
-    },
+    spiele,
     kampfMusik(an) {
       kampfModus = !!an;
+    },
+    windklang,
+    // Vögel am Tag, Grillen in der Nacht, Wellen am Ufer. In Schnee und Sand ist es still, der Vulkan grollt.
+    umgebung(dt, tag, amMeer, wetter) {
+      umgebungIn -= dt;
+      if (umgebungIn <= 0) {
+        umgebungIn = wetter === 'asche' ? 9 + Math.random() * 14 : tag ? 3 + Math.random() * 7 : 1.2 + Math.random() * 2;
+        if (!kampfModus && (!wetter || wetter === 'asche')) spiele(wetter ? 'grollen' : tag ? 'vogel' : 'grille');
+      }
+      welleIn -= dt;
+      if (welleIn <= 0) {
+        welleIn = 2.4 + Math.random() * 1.6;
+        if (amMeer) spiele('welle');
+      }
     },
   };
 }

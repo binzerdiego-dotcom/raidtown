@@ -1,6 +1,7 @@
 // Laden, Speichern, Export und Import. Jeder Spielstand hat eine Versionsnummer.
 // Ältere oder unvollständige Spielstände werden beim Laden ergänzt, nie verworfen.
 import { CONFIG, ROHSTOFFE } from './config.js';
+import { alleBurgen } from './regions.js';
 
 const PRAEFIX = 'RAIDTOWN:';
 
@@ -25,18 +26,44 @@ export function standardZustand() {
     gesammelt: { holz: 0, stein: 0, nahrung: 0, gold: 0 },
     zeit: CONFIG.welt.startZeit,
     statistik: {},
+    held: { stufe: 1, ep: 0 },
+    aufgaben: {},
+    ueberfall: { naechte: 0, unterwegs: {} }, // unterwegs: Beute, die Banditen gerade wegtragen
+    wegpunkt: null,
   };
 }
 
 // Schritte von einer Version zur nächsten. Bei einer neuen Version hier einen Eintrag ergänzen:
-// MIGRATIONEN[1] = (d) => { ...d auf Version 2 bringen...; d.version = 2; return d; };
+// MIGRATIONEN[2] = (d) => { ...d auf Version 3 bringen...; d.version = 3; return d; };
 const MIGRATIONEN = {
   // Version 0 = Spielstand ohne Versionsnummer (von Hand bearbeitet oder unvollständig).
   0: (d) => {
     d.version = 1;
     return d;
   },
+  // Version 2: Heldenstufe, Aufgaben, Überfälle, Wegpunkt. Schon eroberte Burgen zählen als Erfahrung.
+  1: (d) => {
+    let ep = 0;
+    for (const b of alleBurgen()) if (d.burgen?.[b.id]?.erobert) ep += b.stufe * CONFIG.held.epProBurgstufe * 2;
+    d.held = heldAusEp(ep);
+    d.aufgaben = {};
+    d.ueberfall = { naechte: 0 };
+    d.wegpunkt = null;
+    d.version = 2;
+    return d;
+  },
 };
+
+// Erfahrung, die von dieser Heldenstufe zur nächsten nötig ist
+export function epFuerStufe(stufe) {
+  return Math.round(CONFIG.held.epBasis * Math.pow(CONFIG.held.epFaktor, stufe - 1));
+}
+
+function heldAusEp(ep) {
+  let stufe = 1;
+  while (stufe < CONFIG.held.maxStufe && ep >= epFuerStufe(stufe)) { ep -= epFuerStufe(stufe); stufe++; }
+  return { stufe, ep: stufe >= CONFIG.held.maxStufe ? 0 : ep };
+}
 
 const istObjekt = (v) => v && typeof v === 'object' && !Array.isArray(v);
 const zahlOder = (v, std) => (Number.isFinite(Number(v)) ? Number(v) : std);
@@ -109,7 +136,7 @@ function ergaenze(d) {
   for (const t of Object.keys(CONFIG.truppen)) z.armee[t] = Math.max(0, Math.floor(zahlOder(d.armee?.[t], 0)));
 
   z.ausbildung = Array.isArray(d.ausbildung)
-    ? d.ausbildung.filter((a) => istObjekt(a) && CONFIG.truppen[a.typ]).map((a) => ({ typ: a.typ, ende: zahlOder(a.ende, Date.now()) })).slice(0, 10)
+    ? d.ausbildung.filter((a) => istObjekt(a) && CONFIG.truppen[a.typ]).map((a) => ({ typ: a.typ, ende: zahlOder(a.ende, Date.now()) })).slice(0, CONFIG.ausbildung.schlange)
     : [];
 
   // Unbekannte Burg-IDs bleiben erhalten (z. B. falls ein Gebiet später wieder dazukommt)
@@ -137,11 +164,31 @@ function ergaenze(d) {
   for (const r of ROHSTOFFE) z.gesammelt[r] = Math.max(0, zahlOder(d.gesammelt?.[r], 0));
   z.zeit = ((zahlOder(d.zeit, std.zeit) % 1) + 1) % 1;
   z.statistik = istObjekt(d.statistik) ? { ...d.statistik } : {};
+  z.held = {
+    stufe: Math.max(1, Math.min(CONFIG.held.maxStufe, Math.floor(zahlOder(d.held?.stufe, 1)))),
+    ep: Math.max(0, zahlOder(d.held?.ep, 0)),
+  };
+  // Unbekannte Aufgaben bleiben erhalten, genau wie unbekannte Burgen
+  z.aufgaben = {};
+  if (istObjekt(d.aufgaben)) for (const [id, v] of Object.entries(d.aufgaben)) if (v) z.aufgaben[id] = true;
+  z.ueberfall = { naechte: Math.max(0, Math.floor(zahlOder(d.ueberfall?.naechte, 0))), unterwegs: {} };
+  for (const r of ROHSTOFFE) {
+    const n = Math.min(1e9, Math.floor(zahlOder(d.ueberfall?.unterwegs?.[r], 0)));
+    if (n > 0) z.ueberfall.unterwegs[r] = n;
+  }
+  z.wegpunkt = istObjekt(d.wegpunkt) && Number.isFinite(d.wegpunkt.x) && Number.isFinite(d.wegpunkt.z) ? { x: d.wegpunkt.x, z: d.wegpunkt.z } : null;
   return z;
 }
 
 export function erstelleSpeicher() {
   const schluessel = CONFIG.speicherSchluessel;
+  const lesbar = (text) => {
+    try {
+      return migriere(JSON.parse(text));
+    } catch (e) {
+      return null;
+    }
+  };
   return {
     hatSpielstand() {
       try {
@@ -174,9 +221,19 @@ export function erstelleSpeicher() {
     sichern() {
       try {
         const alt = localStorage.getItem(schluessel);
-        if (alt) localStorage.setItem(schluessel + '_sicherung', alt);
+        // Ein beschädigter Spielstand darf eine gute Sicherung nicht ersetzen
+        if (alt && lesbar(alt)) localStorage.setItem(schluessel + '_sicherung', alt);
       } catch (e) {
         console.warn('Sicherung nicht möglich:', e);
+      }
+    },
+    // Der Spielstand aus der Sicherung oder null
+    sicherung() {
+      try {
+        const text = localStorage.getItem(schluessel + '_sicherung');
+        return text ? lesbar(text) : null;
+      } catch (e) {
+        return null;
       }
     },
     exportieren(zustand) {
@@ -215,7 +272,7 @@ export function erstelleSpeicher() {
 }
 
 export function ladeEinstellungen() {
-  const std = { lautstaerke: 0.8, musik: 0.5, qualitaet: 'mittel', kamera: 1 };
+  const std = { lautstaerke: 0.8, musik: 0.5, qualitaet: 'mittel', kamera: 1, ueberfaelle: true, wackeln: true, autoAufloesung: true };
   try {
     const t = localStorage.getItem(CONFIG.einstellungenSchluessel);
     if (!t) return std;
@@ -225,6 +282,9 @@ export function ladeEinstellungen() {
       musik: Math.max(0, Math.min(1, zahlOder(d.musik, std.musik))),
       qualitaet: ['niedrig', 'mittel', 'hoch'].includes(d.qualitaet) ? d.qualitaet : std.qualitaet,
       kamera: Math.max(0.2, Math.min(3, zahlOder(d.kamera, std.kamera))),
+      ueberfaelle: d.ueberfaelle !== false,
+      wackeln: d.wackeln !== false,
+      autoAufloesung: d.autoAufloesung !== false,
     };
   } catch (e) {
     return std;
