@@ -374,6 +374,7 @@ button.aktiv { background: linear-gradient(180deg, #3aa85a, #26763c); border-col
   z-index: 40;
 }
 #dialog { z-index: 50; }
+#startMenue { background: radial-gradient(ellipse at center, rgba(14, 26, 56, 0.1), rgba(8, 12, 26, 0.45)); }
 .menueBox {
   background: var(--dunkel2);
   border: 2px solid var(--rand);

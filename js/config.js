@@ -62,6 +62,44 @@ export const CONFIG = {
     abrissErstattung: 0.5,
   },
 
+  // Helligkeit des ganzen Bildes (1 = unverändert)
+  himmel: { helligkeit: 1.34 },
+
+  // Wege im Dorf. belag: Farben je Rathausstufe (Rand, dunkler Ton, heller Ton)
+  pfade: {
+    breite: 2.3,
+    platzRadius: 8.6,
+    laternenAbstand: 9,
+    laternenMax: 26,
+    belag: [
+      [0x8fa653, 0x9c7a4c, 0xb08d5c],
+      [0x8fa653, 0xa5845a, 0xbb9b6b],
+      [0x94a163, 0xa89a80, 0xc0b195],
+      [0x94a163, 0x9d9a92, 0xb9b5aa],
+      [0x9a9c78, 0xa9a7a6, 0xcbc7c0],
+    ],
+  },
+
+  // Nur Dekoration: Wind (Biegung), Blumenwiese um den Spieler, Tiere
+  natur: {
+    wind: { baum: 0.0065, busch: 0.05, gras: 0.22 },
+    wieseRadius: { niedrig: 20, mittel: 38, hoch: 52 },
+    wieseMax: { niedrig: 60, mittel: 320, hoch: 620 },
+    schmetterlinge: 9,
+    voegel: 6,
+    gluehwuermchen: 70,
+  },
+
+  // Dorf hinter dem Startmenü beim ersten Besuch: [typ, stufe, gx, gz, drehung]
+  schaudorf: {
+    grundstueck: 2,
+    gebaeude: [
+      ['rathaus', 4, -1, -1], ['kaserne', 3, -8, -7], ['bauernhof', 3, 5, 5], ['bauernhof', 4, 1, 6], ['haus', 3, -5, -6], ['haus', 4, 4, -5],
+      ['haus', 2, 7, -2, 3], ['haus', 5, -7, 1, 1], ['haus', 3, -5, 5, 2], ['holzfaeller', 3, -9, -2, 1], ['steinbruch', 3, 8, -8],
+      ['goldmine', 3, 8, 2, 3], ['lager', 4, 0, -8], ['wachturm', 4, -10, 10], ['wachturm', 4, 10, 10], ['wachturm', 4, -11, -11], ['wachturm', 4, 11, -11],
+    ],
+  },
+
   // Stufe 1 kostet "kosten", jede weitere Stufe kostet kosten * kostenFaktor^(stufe-1)
   // max: erlaubte Anzahl je Rathausstufe 1..5
   gebaeude: {

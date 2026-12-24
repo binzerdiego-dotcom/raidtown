@@ -7,6 +7,8 @@ import { erstelleDorf } from './dorf.js';
 import { erstelleKampf } from './kampf.js';
 import { erstelleKarte } from './karte.js';
 import { erstelleUI } from './ui.js';
+import { stelleFarbenEin } from './himmel.js';
+import { erstelleStimmung, schaudorf } from './stimmung.js';
 import { erstelleSound } from './sound.js';
 import { erstelleSpeicher, standardZustand, ladeEinstellungen } from './speichern.js';
 
@@ -51,6 +53,7 @@ try {
 }
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+stelleFarbenEin(renderer);
 renderer.setSize(window.innerWidth, window.innerHeight);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.3, 480);
@@ -232,9 +235,11 @@ function aufbauen() {
   G.dorf = erstelleDorf(G);
   G.kampf = erstelleKampf(G);
   G.karte = erstelleKarte(G);
+  G.stimmung = erstelleStimmung(G);
   G.setzeQualitaet(G.einstellungen.qualitaet);
 
-  // Hintergrund fürs Menü: das Dorf mit Rathaus
+  // Hintergrund fürs Menü: das eigene Dorf, beim ersten Besuch ein Schaudorf
+  G.state = G.speicher.laden() || schaudorf();
   G.dorf.laden(G.state);
   G.kampf.laden(G.state);
   G.karte.laden(G.state);
@@ -288,11 +293,12 @@ function schleife() {
     } else if (G.modus === 'menue') {
       menueWinkel += dt * 0.05;
       menueZiel.set(0, 3, 0);
-      camera.position.set(Math.sin(menueWinkel) * 70, 38, Math.cos(menueWinkel) * 70);
+      camera.position.set(Math.sin(menueWinkel) * 47, 21, Math.cos(menueWinkel) * 47);
       camera.lookAt(menueZiel);
       G.welt.update(dt, menueZiel);
     }
     G.ui.update(dt);
+    G.stimmung.update(G.modus === 'pause' ? dt * 0.2 : dt, G.modus === 'menue' ? menueZiel : G.spieler.pos);
   } catch (e) {
     console.error(e);
     zeigeFehler(e.message);
