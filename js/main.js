@@ -9,6 +9,12 @@ import { erstelleKarte } from './karte.js';
 import { erstelleUI } from './ui.js';
 import { erstelleSound } from './sound.js';
 import { erstelleSpeicher, standardZustand, ladeEinstellungen } from './speichern.js';
+import { erstelleEffekte } from './effekte.js';
+import { erstelleHeld } from './held.js';
+import { erstelleAufgaben } from './aufgaben.js';
+import { erstelleReise } from './reise.js';
+import { erstelleUeberfall } from './ueberfall.js';
+import { erstelleLeben } from './leben.js';
 
 window.__raidtownGestartet = true;
 
@@ -115,10 +121,40 @@ G.kollision = (pos, r) => {
   G.kampf.kollision(pos, r);
 };
 
+// Auflösung: Obergrenze aus der Grafikqualität, bei Ruckeln automatisch weniger
+let schaerfe = 1;
+function setzeAufloesung() {
+  const pr = Math.min(window.devicePixelRatio || 1, CONFIG.welt.pixelRatio[G.einstellungen.qualitaet] ?? 1.25);
+  renderer.setPixelRatio(pr * schaerfe);
+}
+const messung = { zeit: 0, bilder: 0, gut: 0 };
+function passeAufloesungAn(echtDt) {
+  const c = CONFIG.welt.autoAufloesung;
+  // Sehr lange Pausen (Tab im Hintergrund, Laden) sagen nichts über die Grafikkarte
+  if (!G.einstellungen.autoAufloesung || G.modus !== 'spiel' || echtDt > 0.5) { messung.zeit = 0; messung.bilder = 0; return; }
+  messung.zeit += echtDt;
+  messung.bilder++;
+  if (messung.zeit < c.pruefenAlle) return;
+  const fps = messung.bilder / messung.zeit;
+  messung.zeit = 0;
+  messung.bilder = 0;
+  if (fps < c.langsam && schaerfe > c.min) {
+    schaerfe = Math.max(c.min, schaerfe - c.schritt);
+    messung.gut = -6; // nach dem Senken eine Weile nicht wieder erhöhen, sonst pendelt es
+    setzeAufloesung();
+  } else if (fps > c.schnell && schaerfe < 1) {
+    messung.gut++;
+    if (messung.gut >= 3) {
+      schaerfe = Math.min(1, schaerfe + c.schritt);
+      messung.gut = 0;
+      setzeAufloesung();
+    }
+  }
+}
+
 G.setzeQualitaet = (q) => {
-  const pr = Math.min(window.devicePixelRatio || 1, CONFIG.welt.pixelRatio[q] ?? 1.25);
-  renderer.setPixelRatio(pr);
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  schaerfe = 1;
+  setzeAufloesung();
   G.welt.setzeQualitaet(q);
   camera.far = 480;
   camera.updateProjectionMatrix();
@@ -140,10 +176,11 @@ G.pruefeTutorial = () => {
     if (fertig) {
       st.tutorial++;
       G.ui.aufgabeErledigt();
+      G.aufgaben.neuesZiel();
       if (st.tutorial < CONFIG.tutorial.length) {
         G.ui.toast(`✅ Aufgabe erledigt! Neu: ${CONFIG.tutorial[st.tutorial].text}`, 4);
       } else {
-        G.ui.toast('🎉 Tutorial geschafft! Erobere jetzt alle Burgen der Insel.', 5);
+        G.ui.toast('🎉 Einstieg geschafft! Neue Aufgaben mit Belohnung warten im Aufgabenbuch.', 5);
       }
       G.sound.spiele('erfolg');
     } else {
@@ -189,6 +226,9 @@ G.starteSpiel = (zustand) => {
   G.spieler.laden(zustand);
   G.kampf.laden(zustand);
   G.karte.laden(zustand);
+  G.ueberfall.laden();
+  G.leben.laden();
+  G.aufgaben.laden();
   G.dorf.produziere(true);
   G.ui._letztesGebiet = undefined;
   G.ui.zeigeHud();
@@ -226,6 +266,12 @@ G.zumMenue = () => {
 function aufbauen() {
   G.sound = erstelleSound(G);
   G.speicher = erstelleSpeicher();
+  G.effekte = erstelleEffekte(G);
+  G.held = erstelleHeld(G);
+  G.aufgaben = erstelleAufgaben(G);
+  G.reise = erstelleReise(G);
+  G.ueberfall = erstelleUeberfall(G);
+  G.leben = erstelleLeben(G);
   G.welt = erstelleWelt(G);
   G.ui = erstelleUI(G);
   G.spieler = erstelleSpieler(G);
@@ -239,6 +285,7 @@ function aufbauen() {
   G.kampf.laden(G.state);
   G.karte.laden(G.state);
   G.spieler.laden(G.state);
+  G.ueberfall.laden();
   G.modus = 'menue';
   G.ui.zeigeStartMenue();
   document.getElementById('ladeAnzeige').classList.add('versteckt');
@@ -262,15 +309,22 @@ let menueWinkel = 0.6;
 
 function schleife() {
   requestAnimationFrame(schleife);
-  const dt = Math.min(0.1, uhr.getDelta());
+  const echtDt = uhr.getDelta();
+  const dt = Math.min(0.1, echtDt);
+  passeAufloesungAn(echtDt);
   try {
     if (G.modus === 'spiel') {
       G.zeitGesamt += dt;
       G.spieler.update(dt);
       G.dorf.update(dt);
+      G.ueberfall.update(dt);
       G.kampf.update(dt);
+      G.aufgaben.update(dt);
       G.karte.update(dt);
       G.welt.update(dt, G.spieler.pos);
+      G.leben.update(dt, G.spieler.pos);
+      G.effekte.update(dt);
+      G.sound.umgebung(dt, G.welt.tageslicht > 0.4, G.spieler.pos.y < 2.2);
       interaktionTimer -= dt;
       if (interaktionTimer <= 0) {
         interaktionTimer = 0.15;
@@ -291,6 +345,8 @@ function schleife() {
       camera.position.set(Math.sin(menueWinkel) * 70, 38, Math.cos(menueWinkel) * 70);
       camera.lookAt(menueZiel);
       G.welt.update(dt, menueZiel);
+      G.leben.update(dt, menueZiel);
+      G.effekte.update(dt);
     }
     G.ui.update(dt);
   } catch (e) {

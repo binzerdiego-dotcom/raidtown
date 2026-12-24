@@ -2,7 +2,7 @@
 // Zeiten in Sekunden, Produktion pro Minute, Entfernungen in Welteinheiten (1 Einheit = etwa 1 Meter).
 
 export const CONFIG = {
-  version: 1,
+  version: 2,
   speicherSchluessel: 'raidtown_spielstand',
   einstellungenSchluessel: 'raidtown_einstellungen',
   autoSpeichernAlle: 15,
@@ -23,6 +23,8 @@ export const CONFIG = {
     grasSichtweite: 80,
     schattenGroesse: { niedrig: 0, mittel: 1024, hoch: 2048 },
     pixelRatio: { niedrig: 1, mittel: 1.5, hoch: 2 },
+    // Automatische Auflösung: unter "langsam" Bildern pro Sekunde wird sie gesenkt, über "schnell" wieder erhöht
+    autoAufloesung: { langsam: 27, schnell: 50, schritt: 0.15, min: 0.55, pruefenAlle: 3 },
   },
 
   spieler: {
@@ -41,6 +43,23 @@ export const CONFIG = {
     kameraMax: 18,
     radius: 0.45,
     interaktionsReichweite: 3.2,
+    // Ausweichrolle: kurz schnell und unverwundbar
+    rolle: { dauer: 0.38, tempo: 21, pause: 1.0, unverwundbar: 0.36 },
+    // Drei Hiebe hintereinander: der dritte trifft härter, weiter und stösst zurück
+    kombo: { fenster: 0.95, schaden: [1, 1, 1.8], reichweitePlus: [0, 0, 0.7], winkel: [1.4, 1.4, 2.6], rueckstoss: [3, 3, 8] },
+  },
+
+  // Erfahrung (EP) gibt es für besiegte Gegner, Burgen, Truhen und abgewehrte Überfälle
+  held: {
+    maxStufe: 10,
+    epBasis: 60,
+    epFaktor: 1.45,
+    schadenProStufe: 0.06,
+    lebenProStufe: 12,
+    epProGegnerLeben: 0.2,
+    epProBurgstufe: 40,
+    epTruhe: 10,
+    epReichweite: 70,
   },
 
   start: { holz: 20, stein: 10, nahrung: 50, gold: 30 },
@@ -108,12 +127,12 @@ export const CONFIG = {
       bauzeit: 8, bauzeitFaktor: 1.5, max: [1, 1, 1, 2, 2],
     },
     mauer: {
-      name: 'Mauer', symbol: '🧱', beschreibung: 'Schützt das Dorf. Jede Mauerstufe gibt deinen Truppen etwas mehr Leben (höchstens +25 %).',
+      name: 'Mauer', symbol: '🧱', beschreibung: 'Hält Banditen bei Überfällen auf. Lass eine Lücke, damit alle dort durch müssen. Jede Mauerstufe gibt deinen Truppen etwas mehr Leben (höchstens +25 %).',
       groesse: [1, 1], kosten: { holz: 6, stein: 2 }, kostenFaktor: 1.8,
       bauzeit: 1, bauzeitFaktor: 1.3, max: [20, 40, 60, 80, 100], lebenBonusProStufe: 0.004, lebenBonusMax: 0.25,
     },
     wachturm: {
-      name: 'Wachturm', symbol: '🗼', beschreibung: 'Deckt die Karte rund ums Dorf auf. Der höchste Turm gibt deinen Truppen mehr Schaden.',
+      name: 'Wachturm', symbol: '🗼', beschreibung: 'Schiesst bei Überfällen auf Banditen und deckt die Karte rund ums Dorf auf. Der höchste Turm gibt deinen Truppen mehr Schaden.',
       groesse: [1, 1], kosten: { holz: 40, stein: 30 }, kostenFaktor: 1.8,
       bauzeit: 5, bauzeitFaktor: 1.5, max: [1, 2, 3, 4, 5], schadenBonus: [0.05, 0.1, 0.15, 0.2, 0.3], sicht: [50, 65, 80, 95, 115],
     },
@@ -147,7 +166,11 @@ export const CONFIG = {
     bogen: { name: 'Schütze', leben: 30, schaden: 6, reichweite: 16, tempo: 5.2, pause: 1.7, fernkampf: true },
     schild: { name: 'Schildwache', leben: 110, schaden: 4, reichweite: 1.9, tempo: 4.4, pause: 1.2 },
     turm: { name: 'Turmschütze', leben: 40, schaden: 6, reichweite: 20, tempo: 0, pause: 1.9, fernkampf: true },
-    boss: { name: 'Burgherr', leben: 200, schaden: 11, reichweite: 2.6, tempo: 4.6, pause: 1.7, flaeche: 2.6 },
+    boss: {
+      name: 'Burgherr', leben: 200, schaden: 11, reichweite: 2.6, tempo: 4.6, pause: 1.7, flaeche: 2.6,
+      // Wuchtschlag mit rotem Warnkreis: wer rechtzeitig herausläuft oder ausweicht, bekommt nichts ab
+      wucht: { alle: 8, warnung: 1.3, radius: 5.5, schadenSpieler: 2.4, schadenTruppen: 1.1 },
+    },
     bandit: { name: 'Bandit', leben: 40, schaden: 6, reichweite: 1.9, tempo: 5.5, pause: 1.1 },
     banditBogen: { name: 'Wegelagerer', leben: 28, schaden: 5, reichweite: 14, tempo: 5.5, pause: 1.8, fernkampf: true },
   },
@@ -178,12 +201,14 @@ export const CONFIG = {
     entdeckRadius: 55,
     angriffRadius: 42,
     abbruchRadius: 95,
+    // faktor: Stärke der Wachen, boss: zusätzliches Leben des Burgherrn. Gemessen mit einem Roboter-Spieler,
+    // die Heldenstufe ist dabei eingerechnet (Burg 5 mit Heldenstufe 6 bis 7).
     stufen: [
-      { wachen: { schwert: 2, bogen: 1, schild: 0 }, turm: 0, torLeben: 160, faktor: 0.9, beute: { gold: 100, holz: 120, stein: 80, nahrung: 80 }, einkommen: 3 },
-      { wachen: { schwert: 3, bogen: 2, schild: 1 }, turm: 2, torLeben: 320, faktor: 1.15, beute: { gold: 200, holz: 200, stein: 150, nahrung: 150 }, einkommen: 5 },
-      { wachen: { schwert: 4, bogen: 3, schild: 2 }, turm: 2, torLeben: 520, faktor: 1.4, beute: { gold: 350, holz: 320, stein: 260, nahrung: 240 }, einkommen: 8 },
-      { wachen: { schwert: 5, bogen: 4, schild: 3 }, turm: 4, torLeben: 800, faktor: 1.7, beute: { gold: 550, holz: 450, stein: 400, nahrung: 350 }, einkommen: 12 },
-      { wachen: { schwert: 7, bogen: 5, schild: 4 }, turm: 4, torLeben: 1200, faktor: 2.0, beute: { gold: 900, holz: 700, stein: 600, nahrung: 500 }, einkommen: 18 },
+      { wachen: { schwert: 2, bogen: 1, schild: 0 }, turm: 0, torLeben: 160, faktor: 0.9, boss: 1, beute: { gold: 100, holz: 120, stein: 80, nahrung: 80 }, einkommen: 3 },
+      { wachen: { schwert: 3, bogen: 2, schild: 1 }, turm: 2, torLeben: 340, faktor: 1.3, boss: 1.4, beute: { gold: 200, holz: 200, stein: 150, nahrung: 150 }, einkommen: 5 },
+      { wachen: { schwert: 4, bogen: 3, schild: 2 }, turm: 2, torLeben: 650, faktor: 1.8, boss: 1.9, beute: { gold: 350, holz: 320, stein: 260, nahrung: 240 }, einkommen: 8 },
+      { wachen: { schwert: 5, bogen: 4, schild: 3 }, turm: 4, torLeben: 1200, faktor: 2.4, boss: 2.5, beute: { gold: 550, holz: 450, stein: 400, nahrung: 350 }, einkommen: 12 },
+      { wachen: { schwert: 7, bogen: 5, schild: 4 }, turm: 4, torLeben: 2200, faktor: 3.2, boss: 3.2, beute: { gold: 900, holz: 700, stein: 600, nahrung: 500 }, einkommen: 18 },
     ],
   },
 
@@ -199,6 +224,42 @@ export const CONFIG = {
     reichweite: 3,
   },
 
+  // Nächtliche Überfälle auf das Dorf, sobald die erste Burg erobert ist.
+  // Gebäude bleiben immer heil: Mauern halten nur auf und stehen danach wieder, Banditen stehlen Rohstoffe.
+  ueberfall: {
+    startZeit: 0.8,
+    jedeNacht: 2,
+    warnung: 35,
+    hoechstdauer: 150,
+    startAbstand: 70,
+    anzahl: 3,
+    anzahlProRathaus: 1,
+    anzahlProBurg: 0.7,
+    typen: ['bandit', 'bandit', 'banditBogen'],
+    lebenProRathaus: 0.25,
+    schadenProRathaus: 0.15,
+    sichtweite: 10,
+    pluendernDauer: 3,
+    anteilProBandit: 0.025,
+    anteilHoechstens: 0.15,
+    mauerLeben: [60, 110, 170, 240, 320],
+    turm: { reichweite: 20, reichweiteProStufe: 3, schaden: 6, schadenProStufe: 4, pause: 1.6, hoehe: [4.8, 5.2, 6.6, 8.1, 9.6] },
+    beute: { gold: 25, holz: 30, stein: 20, nahrung: 30 },
+    bonusOhneVerlust: 1.5,
+    ep: 30,
+  },
+
+  // Bewohner, die im Dorf herumlaufen (nur Dekoration)
+  leben: {
+    bewohner: { niedrig: 3, mittel: 7, hoch: 10 },
+    proEinwohner: 0.5,
+    tempo: 2.1,
+    tempoFlucht: 5.2,
+    sichtweite: 110,
+  },
+
+  reise: { abstandVomDorf: 45 },
+
   karte: {
     nebelZellen: 128,
     aufdeckRadius: 32,
@@ -211,6 +272,34 @@ export const CONFIG = {
     { id: 'truppe', text: 'Bilde eine Truppe aus', textPc: 'Baue eine Kaserne, geh hin und drücke E', textMobil: 'Baue eine Kaserne, geh hin und tippe auf ✋' },
     { id: 'burg', text: 'Finde eine Burg', textPc: 'M öffnet die Karte. Die Moosburg liegt im Nordwesten.', textMobil: '🗺️ öffnet die Karte. Die Moosburg liegt im Nordwesten.' },
     { id: 'angriff', text: 'Erobere eine Burg', textPc: 'Zerstöre das Tor und besiege den Burgherrn', textMobil: 'Zerstöre das Tor und besiege den Burgherrn' },
+  ],
+
+  // Aufgaben nach dem Tutorial. Alle laufen gleichzeitig, oben links steht die erste offene.
+  // Die "id" steht im Spielstand und darf sich nicht ändern. Arten: siehe MESSUNG in js/aufgaben.js
+  aufgaben: [
+    { id: 'holzfaeller', art: 'gebaeude', typ: 'holzfaeller', stufe: 1, ziel: 1, text: 'Baue einen Holzfäller', hinweis: 'Er liefert laufend Holz, auch wenn du nicht spielst.', lohn: { stein: 20, nahrung: 20 } },
+    { id: 'steinbruch', art: 'gebaeude', typ: 'steinbruch', stufe: 1, ziel: 1, text: 'Baue einen Steinbruch', hinweis: 'Stein brauchst du für fast jeden Ausbau.', lohn: { holz: 40, gold: 10 } },
+    { id: 'bauernhof', art: 'gebaeude', typ: 'bauernhof', stufe: 1, ziel: 1, text: 'Baue einen Bauernhof', hinweis: 'Truppen kosten Nahrung.', lohn: { holz: 30, gold: 15 } },
+    { id: 'truhen3', art: 'truhen', ziel: 3, text: 'Öffne 3 Schatztruhen', hinweis: 'Aufgedeckte Truhen sind goldene Punkte auf der Karte.', lohn: { gold: 40 } },
+    { id: 'lager1', art: 'lager', ziel: 1, text: 'Besiege ein Gegnerlager', hinweis: 'Lager sind auf der Karte mit einem Zelt markiert. Nimm Truppen mit.', lohn: { gold: 30, nahrung: 40 } },
+    { id: 'rathaus2', art: 'gebaeude', typ: 'rathaus', stufe: 2, ziel: 1, text: 'Baue das Rathaus auf Stufe 2 aus', hinweis: 'Danach kannst du alle Gebäude auf Stufe 2 bringen.', lohn: { holz: 80, stein: 60 } },
+    { id: 'trupp6', art: 'trupp', ziel: 6, text: 'Führe 6 Truppen gleichzeitig', hinweis: 'Häuser schaffen Platz für mehr Truppen.', lohn: { nahrung: 80, gold: 30 } },
+    { id: 'wachturm', art: 'gebaeude', typ: 'wachturm', stufe: 1, ziel: 1, text: 'Baue einen Wachturm', hinweis: 'Er schiesst bei Überfällen auf Banditen und stärkt deine Truppen.', lohn: { stein: 50, gold: 30 } },
+    { id: 'ueberfall1', art: 'ueberfall', ziel: 1, text: 'Wehre einen Überfall auf dein Dorf ab', hinweis: 'Banditen kommen nachts, sobald du eine Burg erobert hast.', lohn: { gold: 60, holz: 80 } },
+    { id: 'burgen2', art: 'burgen', ziel: 2, text: 'Erobere 2 Burgen', hinweis: 'Die Dünenfeste liegt im Süden am Strand.', lohn: { gold: 100, stein: 80 } },
+    { id: 'karte50', art: 'karte', ziel: 50, text: 'Erkunde 50 % der Insel', hinweis: 'Wachtürme decken zusätzlich die Umgebung des Dorfes auf.', lohn: { gold: 60 } },
+    { id: 'rathaus3', art: 'gebaeude', typ: 'rathaus', stufe: 3, ziel: 1, text: 'Baue das Rathaus auf Stufe 3 aus', hinweis: 'Mit einer Kaserne auf Stufe 3 gibt es Rammböcke.', lohn: { holz: 200, stein: 150 } },
+    { id: 'ramme', art: 'truppe', typ: 'ramme', ziel: 1, text: 'Bilde einen Rammbock aus', hinweis: 'Er bricht Burgtore in Sekunden auf. Braucht eine Kaserne auf Stufe 3.', lohn: { gold: 80 } },
+    { id: 'burgen3', art: 'burgen', ziel: 3, text: 'Erobere 3 Burgen', hinweis: 'Felsenhorn liegt im Osten in den Bergen.', lohn: { gold: 180, nahrung: 150 } },
+    { id: 'lager8', art: 'lager', ziel: 8, text: 'Besiege 8 Gegnerlager', hinweis: 'Besiegte Lager werden nach einer Weile neu besetzt.', lohn: { gold: 150, holz: 150 } },
+    { id: 'held5', art: 'held', ziel: 5, text: 'Erreiche Heldenstufe 5', hinweis: 'Erfahrung gibt es für besiegte Gegner, Burgen und Truhen.', lohn: { gold: 150 } },
+    { id: 'rathaus4', art: 'gebaeude', typ: 'rathaus', stufe: 4, ziel: 1, text: 'Baue das Rathaus auf Stufe 4 aus', hinweis: 'Mehr Lager schaffen Platz für die Kosten.', lohn: { holz: 400, stein: 300 } },
+    { id: 'burgen4', art: 'burgen', ziel: 4, text: 'Erobere 4 Burgen', hinweis: 'Die Eichenwacht liegt tief im Wald im Nordwesten.', lohn: { gold: 300, nahrung: 200 } },
+    { id: 'ueberfall5', art: 'ueberfall', ziel: 5, text: 'Wehre 5 Überfälle ab', hinweis: 'Lass in der Mauer nur eine Lücke, dann kommen alle dort durch.', lohn: { gold: 250, stein: 250 } },
+    { id: 'truhen14', art: 'truhen', ziel: 14, text: 'Öffne 14 Schatztruhen', hinweis: 'In jedem Gebiet sind mehrere versteckt.', lohn: { gold: 250 } },
+    { id: 'rathaus5', art: 'gebaeude', typ: 'rathaus', stufe: 5, ziel: 1, text: 'Baue das Rathaus auf Stufe 5 aus', hinweis: 'Die höchste Stufe.', lohn: { gold: 500 } },
+    { id: 'burgen5', art: 'burgen', ziel: 5, text: 'Erobere alle 5 Burgen', hinweis: 'Der Gipfelthron liegt weit im Osten, hoch in den Bergen.', lohn: { gold: 800, holz: 500, stein: 500 } },
+    { id: 'held10', art: 'held', ziel: 10, text: 'Erreiche Heldenstufe 10', hinweis: 'Die höchste Stufe.', lohn: { gold: 500 } },
   ],
 };
 

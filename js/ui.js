@@ -58,6 +58,9 @@ export function erstelleUI(G) {
     const sp = G.spieler;
     $('lebenFuell').style.width = `${(sp.leben / sp.maxLeben) * 100}%`;
     $('lebenText').textContent = `❤️ ${Math.ceil(sp.leben)} / ${sp.maxLeben}`;
+    $('epFuell').style.width = `${G.held.fortschritt() * 100}%`;
+    const heldText = G.held.text();
+    if ($('heldText').textContent !== heldText) $('heldText').textContent = heldText;
     const teile = [];
     for (const typ of Object.keys(CONFIG.truppen)) {
       const n = G.state.armee[typ] || 0;
@@ -91,15 +94,15 @@ export function erstelleUI(G) {
       if (s.id === 'holz') text += ` (${Math.min(s.ziel, Math.floor(st.gesammelt.holz))} / ${s.ziel})`;
       hinweis = G.istMobil ? s.textMobil : s.textPc;
     } else {
-      const erobert = G.kampf.burgen.filter((b) => b.erobert).length;
-      const alle = G.kampf.burgen.length;
-      titel = 'Freies Spiel';
-      if (erobert < alle) {
-        text = `Erobere alle Burgen (${erobert} / ${alle})`;
-        hinweis = 'Weiter entfernte Burgen sind stärker. Baue dein Dorf aus und bilde mehr Truppen aus.';
+      const a = G.aufgaben.aktuelle();
+      const fertig = CONFIG.aufgaben.filter((x) => st.aufgaben[x.id]).length;
+      titel = a ? `${fertig} / ${CONFIG.aufgaben.length} geschafft` : 'Freies Spiel';
+      if (a) {
+        text = a.ziel > 1 ? `${a.text} (${G.aufgaben.stand(a)} / ${a.ziel})` : a.text;
+        hinweis = a.hinweis;
       } else {
-        text = 'Alle Burgen gehören dir!';
-        hinweis = 'Baue dein Dorf auf Stufe 5 aus.';
+        text = 'Die Insel gehört dir!';
+        hinweis = 'Alle Aufgaben sind geschafft. Halte dein Dorf und baue es weiter aus.';
       }
     }
     if ($('aufgabeTitel').textContent !== titel) $('aufgabeTitel').textContent = titel;
@@ -267,6 +270,22 @@ export function erstelleUI(G) {
       });
       q.append(sel);
       box.append(q);
+      const schalter = (label, feld, danach) => {
+        const w = el('label', 'schalter');
+        const inp = el('input');
+        inp.type = 'checkbox';
+        inp.checked = e[feld] !== false;
+        inp.addEventListener('change', () => {
+          e[feld] = inp.checked;
+          speichereEinstellungen(e);
+          if (danach) danach();
+        });
+        w.append(inp, el('span', '', label));
+        box.append(w);
+      };
+      schalter('Auflösung automatisch anpassen, wenn es ruckelt', 'autoAufloesung', () => G.setzeQualitaet(e.qualitaet));
+      schalter('Kamera wackelt bei Treffern', 'wackeln');
+      schalter('Nächtliche Überfälle auf das Dorf', 'ueberfaelle');
       const zu = el('button', 'gross', 'Fertig');
       zu.addEventListener('click', schliesseDialog);
       box.append(zu);
@@ -277,15 +296,15 @@ export function erstelleUI(G) {
     oeffneDialog('Steuerung', (box) => {
       const t = el('table', 'hilfeTabelle');
       const zeilen = G.istMobil
-        ? [['Joystick', 'Linke Bildschirmhälfte: Finger auflegen und ziehen'], ['Kamera', 'Rechte Bildschirmhälfte wischen'], ['✋', 'Sammeln, Gebäude öffnen, Truhe öffnen'], ['⚔️', 'Angreifen (gedrückt halten)'], ['🏃', 'Rennen an/aus'], ['🔨', 'Baumenü'], ['🗺️', 'Karte'], ['Befehle', 'Angreifen, Folgen, Rückzug in der Statusbox']]
-        : [['W A S D', 'Laufen'], ['Shift', 'Rennen'], ['Maus', 'Kamera drehen (Klick ins Bild sperrt die Maus, rechte Maustaste geht auch)'], ['Mausrad', 'Zoomen'], ['E', 'Sammeln, Gebäude öffnen, Truhe öffnen, Burg ansehen'], ['F / Linksklick', 'Angreifen'], ['B', 'Baumenü'], ['R', 'Beim Bauen drehen'], ['M', 'Karte'], ['1 / 2 / 3', 'Truppen: Angreifen, Folgen, Rückzug'], ['Esc', 'Menü, Fenster schliessen']];
+        ? [['Joystick', 'Linke Bildschirmhälfte: Finger auflegen und ziehen'], ['Kamera', 'Rechte Bildschirmhälfte wischen'], ['✋', 'Sammeln, Gebäude öffnen, Truhe öffnen'], ['⚔️', 'Angreifen (gedrückt halten), jeder dritte Hieb ist stärker'], ['💨', 'Ausweichrolle, dabei bist du kurz unverwundbar'], ['🏃', 'Rennen an/aus'], ['🔨', 'Baumenü'], ['🗺️', 'Karte: aufs Dorf oder eine eigene Burg tippen zum Reisen'], ['Aufgabe', 'Antippen öffnet das Aufgabenbuch'], ['Befehle', 'Angreifen, Folgen, Rückzug in der Statusbox']]
+        : [['W A S D', 'Laufen'], ['Shift', 'Rennen'], ['Maus', 'Kamera drehen (Klick ins Bild sperrt die Maus, rechte Maustaste geht auch)'], ['Mausrad', 'Zoomen'], ['E', 'Sammeln, Gebäude öffnen, Truhe öffnen, Burg ansehen'], ['F / Linksklick', 'Angreifen, jeder dritte Hieb ist stärker'], ['Leertaste', 'Ausweichrolle, dabei bist du kurz unverwundbar'], ['B', 'Baumenü'], ['R', 'Beim Bauen drehen'], ['M', 'Karte: aufs Dorf oder eine eigene Burg klicken zum Reisen'], ['J', 'Aufgabenbuch'], ['1 / 2 / 3', 'Truppen: Angreifen, Folgen, Rückzug'], ['Esc', 'Menü, Fenster schliessen']];
       for (const [a, b] of zeilen) {
         const tr = el('tr');
         tr.append(el('td', '', a), el('td', '', b));
         t.append(tr);
       }
       box.append(t);
-      box.append(el('p', 'klein', 'Ablauf: Rohstoffe sammeln → Gebäude bauen → Truppen ausbilden → Insel erkunden → Burg angreifen → Beute → ausbauen.'));
+      box.append(el('p', 'klein', 'Ablauf: Rohstoffe sammeln → Gebäude bauen → Truppen ausbilden → Insel erkunden → Burg angreifen → Beute → ausbauen. Nach der ersten Burg kommen nachts manchmal Banditen ins Dorf: Mauern halten sie auf, Wachtürme schiessen.'));
       const zu = el('button', 'gross', 'Verstanden');
       zu.addEventListener('click', schliesseDialog);
       box.append(zu);
@@ -437,6 +456,7 @@ export function erstelleUI(G) {
   klick('pHauptmenue', () => G.zumMenue());
   $('knopfMenue').addEventListener('click', () => { G.sound.spiele('klick'); ui.pause(true); });
   $('minikarte').addEventListener('click', () => G.karte.oeffne());
+  $('aufgabe').addEventListener('click', () => { if (G.modus === 'spiel' && !G.karte.istOffen) G.aufgaben.buch(); });
 
   for (const k of document.querySelectorAll('#befehle button')) {
     k.addEventListener('click', () => G.kampf.setzeBefehl(k.dataset.befehl));
@@ -464,7 +484,8 @@ export function erstelleUI(G) {
       G.sound.init();
       if (G.modus !== 'spiel') return;
       if (art === 'angriff') { if (!ui.blockiert()) G.spieler.setzeAngriffGehalten(true); return; }
-      if (art === 'aktion') G.interagiere();
+      if (art === 'aktion') { G.interagiere(); G.spieler.setzeAktionGehalten(true); }
+      if (art === 'rolle' && !ui.blockiert()) G.spieler.ausweichen();
       if (art === 'rennen') {
         const an = !G.spieler.get_rennen();
         G.spieler.setzeRennen(an);
@@ -475,7 +496,10 @@ export function erstelleUI(G) {
     });
     // Verhindert den nachträglichen Klick des Browsers: sonst trifft er das gerade geöffnete Menü
     k.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
-    const los = () => { if (art === 'angriff') G.spieler.setzeAngriffGehalten(false); };
+    const los = () => {
+      if (art === 'angriff') G.spieler.setzeAngriffGehalten(false);
+      if (art === 'aktion') G.spieler.setzeAktionGehalten(false);
+    };
     k.addEventListener('pointerup', los);
     k.addEventListener('pointercancel', los);
     k.addEventListener('pointerleave', los);
@@ -512,6 +536,11 @@ export function erstelleUI(G) {
       return;
     }
     if (c === 'KeyP') { ui.pause(true); return; }
+    if (c === 'KeyJ' && !G.karte.istOffen) {
+      if (ui.panelOffen() && panelTitel.includes('Aufgaben')) ui.schliessePanel();
+      else if (!G.dorf.bauModus) G.aufgaben.buch();
+      return;
+    }
     if (G.dorf.bauModus) {
       if (c === 'KeyR') G.dorf.drehen();
       if (c === 'Enter' || c === 'Space') G.dorf.bestaetigen();
@@ -522,6 +551,13 @@ export function erstelleUI(G) {
       G.interagiere();
     }
     if (ui.blockiert()) return;
+    if (c === 'Space') {
+      // Ein vorher angeklickter Knopf würde sonst mit der Leertaste noch einmal ausgelöst
+      if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+      e.preventDefault();
+      G.spieler.ausweichen();
+      return;
+    }
     if (c === 'Digit1' || c === 'Numpad1') G.kampf.setzeBefehl('angriff');
     if (c === 'Digit2' || c === 'Numpad2') G.kampf.setzeBefehl('folgen');
     if (c === 'Digit3' || c === 'Numpad3') G.kampf.setzeBefehl('rueckzug');
@@ -551,6 +587,90 @@ export function erstelleUI(G) {
   if (window.ResizeObserver) new ResizeObserver(merkeAufgabe).observe(aufgabeBox);
   window.addEventListener('resize', merkeAufgabe);
 
+  // Grüner Pfeil über Gebäuden, die man sich gerade ausbauen kann
+  function zeichneAusbau() {
+    const huepf = Math.sin(performance.now() / 260) * 3;
+    for (const a of G.dorf.ausbauHinweise()) {
+      const p = bildschirm(a.x, a.y, a.z);
+      if (!p) continue;
+      const y = p.y + huepf;
+      octx.fillStyle = 'rgba(20,60,30,0.85)';
+      octx.beginPath();
+      octx.arc(p.x, y, 11, 0, Math.PI * 2);
+      octx.fill();
+      octx.fillStyle = '#7cf08a';
+      octx.beginPath();
+      octx.moveTo(p.x, y - 7);
+      octx.lineTo(p.x + 6.5, y);
+      octx.lineTo(p.x + 2.6, y);
+      octx.lineTo(p.x + 2.6, y + 6);
+      octx.lineTo(p.x - 2.6, y + 6);
+      octx.lineTo(p.x - 2.6, y);
+      octx.lineTo(p.x - 6.5, y);
+      octx.closePath();
+      octx.fill();
+    }
+  }
+
+  // Zeigt das aktuelle Ziel: im Bild als Marke mit Entfernung, sonst als Pfeil am Rand
+  const imBlick = new THREE.Vector3();
+  function zeichneWegweiser() {
+    const z = G.aufgaben.ziel();
+    if (!z || !$('grosseMeldung').classList.contains('versteckt')) return;
+    const sp = G.spieler.pos;
+    const d = Math.hypot(z.x - sp.x, z.z - sp.z);
+    if (d < (z.eigen ? 7 : 5) || (z.hoch >= 8 && d < 30)) return;
+    const b = window.innerWidth, h = window.innerHeight;
+    const y = G.welt.hoehe(z.x, z.z) + (z.hoch ?? 6);
+    imBlick.set(z.x, y, z.z).applyMatrix4(G.camera.matrixWorldInverse);
+    const p = imBlick.z < -0.3 ? bildschirm(z.x, y, z.z) : null;
+    // Bereich in der Mitte, der auf jedem Bildschirm frei von Anzeigen ist (Handy quer: links steht die Statusbox)
+    const quer = G.istMobil && b > h, hoch = G.istMobil && b <= h;
+    const links = quer ? Math.max(90, b / 2 - 310) : b * 0.36, rechts = quer ? Math.max(90, b / 2 - 200) : b * 0.36;
+    const ry = h * (hoch ? 0.15 : 0.27), mx = b / 2, my = h * 0.47;
+    let x, yy, pfeil = null;
+    if (p && p.x > mx - links && p.x < mx + rechts && Math.abs(p.y - my) < ry) {
+      x = p.x; yy = p.y;
+    } else {
+      // Richtung zum Ziel, von oben gesehen und relativ zur Kamera
+      const w = p ? Math.atan2(p.y - my, p.x - mx) : Math.atan2(Math.max(-imBlick.y, Math.abs(imBlick.z) * 0.4), imBlick.x);
+      x = mx + Math.cos(w) * (Math.cos(w) < 0 ? links : rechts);
+      yy = my + Math.sin(w) * ry;
+      pfeil = w;
+    }
+    const text = `${z.name} · ${Math.round(d)} m`;
+    octx.font = 'bold 13px system-ui, sans-serif';
+    octx.textAlign = 'center';
+    const breite = octx.measureText(text).width + 16;
+    octx.fillStyle = 'rgba(20,30,52,0.82)';
+    octx.beginPath();
+    octx.arc(x, yy, 17, 0, Math.PI * 2);
+    octx.fill();
+    octx.strokeStyle = '#ffe08a';
+    octx.lineWidth = 2;
+    octx.stroke();
+    // Zeigt der Pfeil nach unten, steht die Schrift über der Marke
+    const ty = pfeil !== null && Math.sin(pfeil) > 0.35 ? yy - 40 : yy + 21;
+    octx.fillRect(x - breite / 2, ty, breite, 19);
+    if (pfeil !== null) {
+      octx.save();
+      octx.translate(x, yy);
+      octx.rotate(pfeil);
+      octx.fillStyle = '#ffe08a';
+      octx.beginPath();
+      octx.moveTo(30, 0);
+      octx.lineTo(20, -8);
+      octx.lineTo(20, 8);
+      octx.closePath();
+      octx.fill();
+      octx.restore();
+    }
+    octx.fillStyle = '#fff';
+    octx.fillText(text, x, ty + 14);
+    octx.font = '17px system-ui, sans-serif';
+    octx.fillText(z.symbol, x, yy + 6);
+  }
+
   function zeichneOverlay(dt) {
     octx.clearRect(0, 0, window.innerWidth, window.innerHeight);
     if (G.modus === 'menue') { schwebe.length = 0; return; }
@@ -573,6 +693,10 @@ export function erstelleUI(G) {
       octx.font = '14px system-ui';
       octx.textAlign = 'center';
       octx.fillText('🔨', p.x, p.y - 6);
+    }
+    if (G.modus === 'spiel' && !ui.blockiert() && !G.dorf.bauModus) {
+      zeichneAusbau();
+      zeichneWegweiser();
     }
     octx.font = 'bold 15px system-ui, sans-serif';
     octx.textAlign = 'center';

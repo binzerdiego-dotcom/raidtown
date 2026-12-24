@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
 import { REGIONS, DORF, alleBurgen } from './regions.js';
-import { MAT, vegetationsModell, ModellBauer } from './modelle.js';
+import { MAT, LEUCHTEN, vegetationsModell, ModellBauer } from './modelle.js';
 import { fbm, hashString, hash2, mulberry32, smoothstep, lerp, clamp } from './hilfe.js';
 
 const W = CONFIG.welt.halbeGroesse;
@@ -322,6 +322,28 @@ export function erstelleWelt(G) {
     return himmelFarbe.copy(HIMMEL[0][1]);
   }
 
+  // Sterne, nur nachts sichtbar
+  const sterneMat = new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, transparent: true, opacity: 0, fog: false, depthWrite: false });
+  const sterne = (() => {
+    const rng = mulberry32(4711);
+    const pos = [];
+    for (let i = 0; i < 420; i++) {
+      const w = rng() * Math.PI * 2, h = 0.06 + rng() * 0.94, r = Math.sqrt(1 - h * h);
+      pos.push(Math.cos(w) * r * 420, h * 420, Math.sin(w) * r * 420);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    const p = new THREE.Points(geo, sterneMat);
+    p.frustumCulled = false;
+    p.visible = false;
+    scene.add(p);
+    return p;
+  })();
+
+  // Laterne des Spielers in der Nacht (nicht bei niedriger Qualität)
+  const laterne = new THREE.PointLight(0xffc27a, 0, 17, 1.6);
+  scene.add(laterne);
+
   // Wolken
   const wolkenGeo = (() => {
     const mb = new ModellBauer();
@@ -536,6 +558,7 @@ export function erstelleWelt(G) {
         sonne.shadow.map = null;
       }
     }
+    laterne.visible = q !== 'niedrig';
     sichtTimer = 0;
   }
 
@@ -570,13 +593,20 @@ export function erstelleWelt(G) {
     sonne.target.position.copy(ziel);
     const daemmerung = Math.max(0, 1 - Math.abs(zeit - 0.25) / 0.06) + Math.max(0, 1 - Math.abs(zeit - 0.76) / 0.06);
     sonne.color.copy(MOND).lerp(SONNE_TAG, tag).lerp(SONNE_ROT, Math.min(1, daemmerung) * 0.6);
-    sonne.intensity = 0.35 + 1.35 * tag;
-    himmelLicht.intensity = 0.5 + 0.45 * tag;
+    sonne.intensity = 0.55 + 1.15 * tag;
+    himmelLicht.intensity = 0.72 + 0.23 * tag;
     himmelLicht.color.setRGB(lerp(0.45, 0.82, tag), lerp(0.55, 0.9, tag), lerp(0.9, 1.0, tag));
     const hf = himmelBei(zeit);
     scene.background.copy(hf);
     scene.fog.color.copy(hf);
     wolkenMat.emissive.setScalar(0.15 + 0.45 * tag);
+    const nacht = 1 - tag;
+    LEUCHTEN.value = nacht * (0.92 + 0.08 * Math.sin(wasserUniform.value * 7) * Math.sin(wasserUniform.value * 3.1));
+    laterne.intensity = nacht * 14;
+    laterne.position.set(ziel.x, ziel.y + 3, ziel.z);
+    sterne.visible = nacht > 0.05;
+    sterneMat.opacity = nacht * 0.9;
+    sterne.position.set(ziel.x, 0, ziel.z);
     return tag;
   }
 

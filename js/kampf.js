@@ -7,6 +7,8 @@ import { schiebeAusBox } from './dorf.js';
 import { kostenText, zeitText, zahl, el, winkelDiff, lerp } from './hilfe.js';
 
 const ANGRIFFS_KAT = { schwert: 'schwert', bogen: 'bogen', schild: 'schild', ramme: 'ramme', boss: 'boss', bandit: 'bandit', banditBogen: 'bogen', turm: 'turm' };
+const FUNKEN_HOLZ = [0x9b6a3c, 0x6b4526, 0xc89a62];
+const FUNKEN_FEIND = [0xffe08a, 0xffb060, 0xc0392b], FUNKEN_TRUPPE = [0xff8a7a, 0x3a6fc0];
 const ZIEL_KAT = { schwert: 'schwert', bogen: 'bogen', schild: 'schild', ramme: 'ramme', boss: 'boss', bandit: 'schwert', banditBogen: 'bogen', turm: 'turm' };
 
 function bonus(angreifer, ziel) {
@@ -51,6 +53,7 @@ export function erstelleKampf(G) {
       this.stationaer = !!opt.stationaer;
       this.burg = opt.burg || null;
       this.lagerRef = opt.lager || null;
+      this.ueberfall = opt.ueberfall || null;
       this.heim = { x: opt.x, z: opt.z };
       this.pos = new THREE.Vector3(opt.x, opt.y ?? G.welt.hoehe(opt.x, opt.z), opt.z);
       const team = opt.team === 'spieler' ? 'spieler' : (opt.typ === 'bandit' || opt.typ === 'banditBogen') ? 'bandit' : 'feind';
@@ -69,22 +72,44 @@ export function erstelleKampf(G) {
       this.schritt = Math.random() * 6;
       this.ohneZiel = 0;
       this.istFeind = opt.team !== 'spieler';
+      // Umgehen von Hindernissen: wer nicht vorankommt, weicht kurz zur Seite aus
+      this.klemmt = 0;
+      this.umwegZeit = 0;
+      this.umwegSeite = Math.random() < 0.5 ? 1 : -1;
+      this.umwegStufe = 0;
+      this.stoss = { x: 0, z: 0, t: 0 };
+      this.zucken = 0;
+      this.groesse = opt.typ === 'boss' ? 1.45 : 1;
+      this.wuchtCfg = w.wucht || null;
+      this.wuchtCd = w.wucht ? w.wucht.alle * 0.6 : 0;
+      this.wucht = null;
     }
     lebendig() { return !this.tot; }
     treffen(n, quelle) {
       if (this.tot) return;
       if (this.istFeind) aktiviere(this);
       this.leben -= n;
+      this.zucken = 1;
       if (n > 0 && Math.hypot(this.pos.x - G.spieler.pos.x, this.pos.z - G.spieler.pos.z) < 40) {
         G.ui.schwebeText(this.pos.x, this.pos.y + this.figur.hoehe * (this.typ === 'boss' ? 1.5 : 1) + 0.4, this.pos.z,
           `-${Math.max(1, Math.round(n))}`, this.istFeind ? '#ffe08a' : '#ff8a7a');
       }
+      G.effekte.funken(this.pos.x, this.pos.y + 1.2 * this.groesse, this.pos.z, { farben: this.istFeind ? FUNKEN_FEIND : FUNKEN_TRUPPE, anzahl: 4, tempo: 3.5, hoch: 2.5, groesse: 0.12, dauer: 0.45 });
       if (this.leben <= 0) {
         this.leben = 0;
         this.tot = true;
         this.totZeit = 0;
+        if (this.wucht) { G.effekte.loescheKreise(); this.wucht = null; }
         einheitTot(this, quelle);
       }
+    }
+    // Schiebt die Einheit kurz zurück (nur leichte, bewegliche Einheiten)
+    stosse(blick, kraft) {
+      if (this.tot || this.stationaer || this.typ === 'boss' || this.typ === 'ramme') return;
+      const k = this.typ === 'schild' ? kraft * 0.5 : kraft;
+      this.stoss.x = Math.sin(blick) * k;
+      this.stoss.z = Math.cos(blick) * k;
+      this.stoss.t = 0.18;
     }
     entfernen() {
       scene.remove(this.figur.gruppe);
@@ -145,6 +170,7 @@ export function erstelleKampf(G) {
         if (!b.kampfAktiv && !b.erobert) starteAngriff(b);
         this.leben -= n;
         G.sound.spiele('tor');
+        G.effekte.funken(this.pos.x, this.pos.y, this.pos.z, { farben: FUNKEN_HOLZ, anzahl: Math.min(14, 3 + Math.round(n / 6)), tempo: 5, hoch: 3, groesse: 0.18, streuung: 2.5 });
         G.ui.schwebeText(this.pos.x, this.pos.y + 3, this.pos.z, `-${Math.max(1, Math.round(n))}`, '#ffd27a');
         if (this.leben <= 0) {
           this.leben = 0;
@@ -210,13 +236,16 @@ export function erstelleKampf(G) {
       kampf.feinde.push(e);
     }
     const bp = b.welt(0, -b.hs + 11.5);
-    b.boss = new Einheit({ team: 'feind', typ: 'boss', werte: werteFuer('boss', 'feind'), x: bp.x, z: bp.z, y: b.hoehe, burg: b, lebenFaktor: fak, schadenFaktor: sfak, blick: b.ry });
+    b.boss = new Einheit({ team: 'feind', typ: 'boss', werte: werteFuer('boss', 'feind'), x: bp.x, z: bp.z, y: b.hoehe, burg: b, lebenFaktor: fak * b.cfg.boss, schadenFaktor: sfak, blick: b.ry });
     kampf.feinde.push(b.boss);
   }
 
   function torZerstoert(b) {
     b.torMesh.visible = false;
     G.sound.spiele('torKaputt');
+    G.effekte.funken(b.tor.pos.x, b.tor.pos.y, b.tor.pos.z, { farben: FUNKEN_HOLZ, anzahl: 50, tempo: 8, hoch: 7, groesse: 0.34, streuung: 4, dauer: 1.4 });
+    G.effekte.staub(b.tor.pos.x, b.tor.pos.z, 12, 0.9);
+    if (dist2(b.tor.pos, G.spieler.pos) < 45) G.effekte.wackeln(0.7);
     G.ui.toast(`Das Tor von ${b.name} ist zerstört! Greift den Burgherrn an!`);
   }
 
@@ -233,6 +262,7 @@ export function erstelleKampf(G) {
   }
 
   function abbrechen(b, meldung = true) {
+    G.effekte.loescheKreise();
     burgZuruecksetzen(b);
     if (kampf.aktiveBurg === b) kampf.aktiveBurg = null;
     G.sound.kampfMusik(false);
@@ -262,6 +292,8 @@ export function erstelleKampf(G) {
     G.sound.kampfMusik(false);
     setzeBefehl('folgen');
     G.state.statistik.burgen = (G.state.statistik.burgen || 0) + 1;
+    G.effekte.funken(G.spieler.pos.x, G.spieler.pos.y + 2, G.spieler.pos.z, { farben: [0xffd24a, 0xc8473a, 0x3a6fc0, 0xffffff], anzahl: 70, tempo: 9, hoch: 11, groesse: 0.2, dauer: 2, streuung: 3 });
+    G.held.ep(b.stufe * CONFIG.held.epProBurgstufe);
     G.pruefeTutorial();
     G.speichern();
   }
@@ -304,6 +336,8 @@ export function erstelleKampf(G) {
     const erhalten = G.rohstoffHinzu(beute, l.x, l.hoehe + 3, l.z, true);
     G.ui.toast(`Gegnerlager besiegt! ${Object.keys(erhalten).map((r) => `${ROHSTOFF_SYMBOL[r]} ${zahl(erhalten[r])}`).join('  ')}`, 5);
     G.sound.spiele('erfolg');
+    G.state.statistik.lager = (G.state.statistik.lager || 0) + 1;
+    G.aufgaben.pruefe();
     G.speichern();
   }
 
@@ -325,6 +359,12 @@ export function erstelleKampf(G) {
       G.state.armee[e.typ] = Math.max(0, (G.state.armee[e.typ] || 0) - 1);
       return;
     }
+    if (dist2(e.pos, G.spieler.pos) < CONFIG.held.epReichweite) {
+      const ep = Math.max(1, Math.round(e.maxLeben * CONFIG.held.epProGegnerLeben));
+      G.ui.schwebeText(e.pos.x, e.pos.y + 2.9 * e.groesse, e.pos.z, `+${ep} EP`, '#c9b0ff');
+      G.held.ep(ep);
+    }
+    if (e.ueberfall) G.ueberfall.gefallen(e);
     if (e.burg) {
       const b = e.burg;
       if (e === b.boss) sieg(b);
@@ -334,6 +374,14 @@ export function erstelleKampf(G) {
       if (!l.besiegt && l.banditen.every((x) => x.tot)) lagerBesiegt(l);
     }
   }
+
+  // Für Überfälle: Gegner, die zu keiner Burg und keinem Lager gehören
+  kampf.neuerFeind = (typ, x, z, opt) => {
+    const e = new Einheit({ team: 'feind', typ, werte: werteFuer(typ, 'feind'), x, z, ...opt });
+    kampf.feinde.push(e);
+    return e;
+  };
+  kampf.entferneFeind = entferneFeind;
 
   function spawneTruppe(typ, x, z) {
     const lf = G.dorf.lebenBonus();
@@ -429,6 +477,7 @@ export function erstelleKampf(G) {
   }
 
   function zielFuerFeind(e) {
+    if (e.ueberfall) return G.ueberfall.zielFuer(e);
     let aktiv = false, mitte = null, leine = 0;
     if (e.burg) {
       aktiv = e.burg.kampfAktiv;
@@ -474,6 +523,8 @@ export function erstelleKampf(G) {
     pfeile.push({ m, start, ziel, schaden, kat: e.angriffsKat, t: 0, dauer: Math.max(0.15, d / CONFIG.kampf.pfeilTempo), quelle: e, ende: ziel.pos.clone() });
     if (dist2(e.pos, G.spieler.pos) < 40) G.sound.spiele('bogen');
   }
+  // Schuss ohne eigene Einheit, zum Beispiel von einem Wachturm
+  kampf.schiesse = schiesse;
   const _vorher = new THREE.Vector3();
   function aktualisierePfeile(dt) {
     for (let i = pfeile.length - 1; i >= 0; i--) {
@@ -520,20 +571,67 @@ export function erstelleKampf(G) {
     if (ziel.istSpieler || dist2(e.pos, G.spieler.pos) < 25) G.sound.spiele(e.typ === 'ramme' ? 'tor' : 'treffer');
   }
 
+  // Wuchtschlag des Burgherrn: erst Warnkreis, dann Schaden für alle, die noch darin stehen
+  function beginneWucht(e) {
+    const c = e.wuchtCfg;
+    e.wucht = { t: 0, x: e.pos.x, z: e.pos.z };
+    e.wuchtCd = c.alle;
+    G.effekte.warnkreis(e.pos.x, e.pos.z, c.radius, c.warnung);
+    G.ui.schwebeText(e.pos.x, e.pos.y + 4.4, e.pos.z, '⚠️ Ausweichen!', '#ff8a5a');
+    G.sound.spiele('warnung');
+  }
+  function endeWucht(e) {
+    const c = e.wuchtCfg, w = e.wucht;
+    e.wucht = null;
+    e.schwung = 0.0001;
+    e.cd = e.pause;
+    for (const o of [G.spieler.ziel, ...kampf.truppen]) {
+      if (!o.lebendig() || dist2(o.pos, w) > c.radius) continue;
+      o.treffen(e.schaden * (o.istSpieler ? c.schadenSpieler : c.schadenTruppen) * bonus(e.angriffsKat, o.kategorie), e);
+    }
+    G.effekte.funken(w.x, e.pos.y + 0.3, w.z, { farben: [0xa89070, 0x6e7378, 0xc9b48c], anzahl: 34, tempo: 10, hoch: 5, groesse: 0.26, streuung: 2 });
+    G.effekte.staub(w.x, w.z, 10, 0.8);
+    if (dist2(w, G.spieler.pos) < 30) G.effekte.wackeln(0.8);
+    G.sound.spiele('wucht');
+  }
+
   // ------------------------------------------------------------ Bewegung
-  const _richtung = new THREE.Vector3();
   function bewege(e, zx, zz, tempo, dt) {
     const dx = zx - e.pos.x, dz = zz - e.pos.z;
     const d = Math.hypot(dx, dz);
     if (d < 0.25) return false;
     const s = Math.min(d, tempo * dt);
-    e.pos.x += (dx / d) * s;
-    e.pos.z += (dz / d) * s;
-    e.blick = Math.atan2(dx, dz);
+    let rx = dx / d, rz = dz / d;
+    if (e.umwegZeit > 0) {
+      e.umwegZeit -= dt;
+      const w = 1.35 * e.umwegSeite, c = Math.cos(w), si = Math.sin(w);
+      [rx, rz] = [rx * c + rz * si, rz * c - rx * si];
+    }
+    e.pos.x += rx * s;
+    e.pos.z += rz * s;
+    e.blick = Math.atan2(rx, rz);
     return true;
   }
 
+  // Vergleicht den gelaufenen mit dem gewollten Weg und startet bei Stillstand einen Umweg
+  function pruefeKlemmen(e, vx, vz, soll, dt) {
+    const ist = Math.hypot(e.pos.x - vx, e.pos.z - vz);
+    if (ist < soll * 0.4) {
+      e.klemmt += dt;
+      if (e.klemmt > 0.3 && e.umwegZeit <= 0) {
+        e.klemmt = 0;
+        e.umwegStufe = Math.min(4, e.umwegStufe + 1);
+        e.umwegSeite = -e.umwegSeite;
+        e.umwegZeit = 0.5 * e.umwegStufe;
+      }
+    } else {
+      e.klemmt = Math.max(0, e.klemmt - dt);
+      if (e.umwegZeit <= 0) e.umwegStufe = Math.max(0, e.umwegStufe - dt * 0.6);
+    }
+  }
+
   function ruhePunkt(e, index) {
+    if (e.ueberfall) return G.ueberfall.wegpunkt(e) || e.pos;
     if (e.istFeind) return e.heim;
     const sp = G.spieler;
     const reihe = Math.floor(index / 4), spalte = index % 4;
@@ -558,9 +656,17 @@ export function erstelleKampf(G) {
     }
     if (e.ziel && !e.ziel.lebendig()) e.ziel = null;
 
+    const altX = e.pos.x, altZ = e.pos.z;
     let bewegt = false;
     let tempo = e.tempo;
-    if (e.ziel) {
+    if (e.wuchtCfg) {
+      e.wuchtCd -= dt;
+      if (!e.wucht && e.wuchtCd <= 0 && e.ziel && abstand(e, e.ziel) < e.wuchtCfg.radius - 2) beginneWucht(e);
+    }
+    if (e.wucht) {
+      e.wucht.t += dt;
+      if (e.wucht.t >= e.wuchtCfg.warnung) endeWucht(e);
+    } else if (e.ziel) {
       e.ohneZiel = 0;
       const d = abstand(e, e.ziel);
       if (d <= e.reichweite) {
@@ -585,7 +691,7 @@ export function erstelleKampf(G) {
       } else if (e.ohneZiel > 2 && e.leben < e.maxLeben) {
         e.leben = Math.min(e.maxLeben, e.leben + e.maxLeben * 0.1 * dt);
       }
-      if (d > 0.6) {
+      if (d > (e.ueberfall ? 0.3 : 0.6)) {
         const wp = wegpunkt(e.pos, rp);
         if (wp) bewegt = bewege(e, wp.x, wp.z, tempo, dt);
       }
@@ -594,20 +700,36 @@ export function erstelleKampf(G) {
 
     if (!e.stationaer) {
       kampf.kollision(e.pos, e.radius);
-      if (Math.abs(e.pos.x) < 60 && Math.abs(e.pos.z) < 60) G.dorf.kollision(e.pos, e.radius);
+      G.dorf.kollision(e.pos, e.radius, !e.istFeind);
+      if (bewegt) pruefeKlemmen(e, altX, altZ, tempo * dt, dt);
+      if (e.stoss.t > 0) {
+        e.stoss.t -= dt;
+        e.pos.x += e.stoss.x * dt;
+        e.pos.z += e.stoss.z * dt;
+        kampf.kollision(e.pos, e.radius);
+        G.dorf.kollision(e.pos, e.radius, !e.istFeind);
+      }
       e.pos.y = Math.max(G.welt.hoehe(e.pos.x, e.pos.z), -0.6);
     }
 
     // Animation
     g.position.copy(e.pos);
+    if (!e.istFeind) g.position.y += G.dorf.kletterHoehe(e.pos);
     g.rotation.y += winkelDiff(g.rotation.y, e.blick) * Math.min(1, dt * 10);
+    if (e.zucken > 0) {
+      e.zucken = Math.max(0, e.zucken - dt * 7);
+      const z = Math.sin(e.zucken * Math.PI) * 0.16;
+      g.scale.set(e.groesse * (1 + z), e.groesse * (1 - z), e.groesse * (1 + z));
+    }
     const f = e.figur;
     if (f.beinL) {
       if (bewegt) e.schritt += dt * tempo * 1.5;
       const bein = bewegt ? Math.sin(e.schritt) * 0.7 : 0;
       f.beinL.rotation.x = lerp(f.beinL.rotation.x, bein, Math.min(1, dt * 12));
       f.beinR.rotation.x = lerp(f.beinR.rotation.x, -bein, Math.min(1, dt * 12));
-      if (e.schwung > 0) {
+      if (e.wucht) {
+        f.arm.rotation.x = lerp(f.arm.rotation.x, -2.9, Math.min(1, dt * 6));
+      } else if (e.schwung > 0) {
         e.schwung += dt / 0.35;
         const t = Math.min(1, e.schwung);
         f.arm.rotation.x = e.fernkampf ? -1.4 * Math.sin(t * Math.PI) - 0.2 : -2.2 * Math.sin(t * Math.PI) + 0.2;
@@ -661,7 +783,7 @@ export function erstelleKampf(G) {
   };
 
   // ------------------------------------------------------------ Spieler
-  kampf.spielerTrifft = (pos, blick, reichweite, winkel, schaden) => {
+  kampf.spielerTrifft = (pos, blick, reichweite, winkel, schaden, rueckstoss = 0) => {
     let getroffen = false;
     for (const e of kampf.feinde) {
       if (e.tot || e.kategorie === 'turm') continue;
@@ -671,6 +793,7 @@ export function erstelleKampf(G) {
       if (Math.abs(winkelDiff(blick, w)) > winkel / 2 && d > 1.2) continue;
       if (!erreichbar(pos, e.pos)) continue;
       e.treffen(schaden * bonus('spieler', e.kategorie), null);
+      if (rueckstoss) e.stosse(w, rueckstoss);
       getroffen = true;
     }
     for (const b of kampf.burgen) {
@@ -680,6 +803,7 @@ export function erstelleKampf(G) {
       getroffen = true;
     }
     if (getroffen) G.sound.spiele('treffer');
+    return getroffen;
   };
 
   kampf.naechstesZiel = (pos, r) => {
@@ -714,7 +838,18 @@ export function erstelleKampf(G) {
     G.speichern();
   };
 
-  kampf.imKampf = () => !!kampf.aktiveBurg || kampf.lager.some((l) => l.aktiv && !l.besiegt);
+  kampf.imKampf = () => !!kampf.aktiveBurg || kampf.lager.some((l) => l.aktiv && !l.besiegt) || G.ueberfall.spielerDabei();
+
+  // Holt alle Truppen direkt zum Spieler (nach einer Reise)
+  kampf.truppenHolen = () => {
+    kampf.truppen.forEach((t, i) => {
+      if (t.tot) return;
+      const p = ruhePunkt(t, i);
+      t.pos.set(p.x, G.welt.hoehe(p.x, p.z), p.z);
+      t.figur.gruppe.position.copy(t.pos);
+      t.ziel = null;
+    });
+  };
 
   // ------------------------------------------------------------ Ausbildung
   kampf.belegt = () => {
@@ -811,7 +946,7 @@ export function erstelleKampf(G) {
     const w = CONFIG.gegner;
     let summe = c.torLeben;
     for (const typ of ['schwert', 'bogen', 'schild']) summe += (c.wachen[typ] || 0) * w[typ].leben * c.faktor;
-    summe += c.turm * w.turm.leben * c.faktor + w.boss.leben * c.faktor;
+    summe += c.turm * w.turm.leben * c.faktor + w.boss.leben * c.faktor * c.boss;
     return Math.round(summe / 10);
   };
 
@@ -824,6 +959,7 @@ export function erstelleKampf(G) {
       box.append(zeile);
       if (b.erobert) {
         box.append(el('p', 'wirkung', `🚩 Diese Burg gehört dir und bringt ${c.einkommen} Gold pro Minute.`));
+        G.reise.knopf(box, b);
         return null;
       }
       const t = el('table', 'werteTabelle');
@@ -831,7 +967,7 @@ export function erstelleKampf(G) {
       reihe('Wachen', `🗡️ ${c.wachen.schwert || 0} Schwert  🏹 ${c.wachen.bogen || 0} Bogen  🛡️ ${c.wachen.schild || 0} Schild`);
       reihe('Türme', `${c.turm} Turmschützen`);
       reihe('Tor', `${zahl(b.tor.maxLeben)} Lebenspunkte`);
-      reihe('Burgherr', `${zahl(CONFIG.gegner.boss.leben * c.faktor)} Lebenspunkte`);
+      reihe('Burgherr', `${zahl(CONFIG.gegner.boss.leben * c.faktor * c.boss)} Lebenspunkte`);
       reihe('Mögliche Beute', kostenText(c.beute));
       reihe('Danach', `${c.einkommen} Gold pro Minute`);
       box.append(t);
@@ -888,7 +1024,7 @@ export function erstelleKampf(G) {
     const sp = G.spieler.pos;
     for (const e of kampf.feinde) {
       if (e.tot || dist2(e.pos, sp) > 60) continue;
-      if (e.leben >= e.maxLeben && !(e.burg && e.burg.kampfAktiv)) continue;
+      if (e.leben >= e.maxLeben && !(e.burg && e.burg.kampfAktiv) && !e.ueberfall) continue;
       liste.push({ x: e.pos.x, y: e.pos.y + (e.typ === 'boss' ? 3.4 : 2.4), z: e.pos.z, f: e.leben / e.maxLeben, feind: true, boss: e.typ === 'boss' });
     }
     for (const t of kampf.truppen) {
@@ -899,6 +1035,7 @@ export function erstelleKampf(G) {
       if (!b.kampfAktiv || !b.tor.lebendig()) continue;
       liste.push({ x: b.tor.pos.x, y: b.hoehe + b.modell.mauerHoehe + 1, z: b.tor.pos.z, f: b.tor.leben / b.tor.maxLeben, feind: true, breit: true });
     }
+    liste.push(...G.ueberfall.balken());
     return liste;
   };
 
@@ -914,6 +1051,7 @@ export function erstelleKampf(G) {
       b.entdeckt = !!s.entdeckt || b.erobert;
       burgZuruecksetzen(b);
     }
+    G.effekte.loescheKreise();
     const jetzt = Date.now();
     for (const l of kampf.lager) {
       const besiegtUm = st.lager[l.id];
@@ -971,7 +1109,7 @@ export function erstelleKampf(G) {
       const e = kampf.feinde[i];
       const nah = dist2(e.pos, sp.pos) < 140;
       e.figur.gruppe.visible = nah;
-      if (!nah) continue;
+      if (!nah && !e.ueberfall) continue;
       if (aktualisiereEinheit(e, dt, 0)) {
         e.entfernen();
         kampf.feinde.splice(i, 1);
@@ -1030,7 +1168,7 @@ export function erstelleKampf(G) {
         const boss = b.boss && !b.boss.tot ? `${Math.ceil(b.boss.leben)} / ${b.boss.maxLeben}` : '—';
         G.ui.kampfInfo(`⚔️ ${b.name} · Tor ${b.tor.lebendig() ? `${Math.ceil(b.tor.leben)} / ${b.tor.maxLeben}` : 'zerstört'} · Wachen ${wachen} · Burgherr ${boss}`);
       } else {
-        G.ui.kampfInfo(null);
+        G.ui.kampfInfo(G.ueberfall.info());
       }
     }
   };

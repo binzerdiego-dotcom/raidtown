@@ -15,14 +15,16 @@ Nach jeder Änderung aktualisieren: erledigte Schritte abhaken, Offenes ehrlich 
 - [x] 3. Karte mit Nebel und Erkundung
 - [x] 4. Truppen, Burgen und Kampf
 - [x] 5. Speichern, Tutorial, Sound, Feinschliff
+- [x] 6. Nächtliche Überfälle, Heldenstufe, Aufgabenbuch, Schnellreise, Ausweichrolle, lebendiges Dorf, neue Balance
 
-Alle fünf Schritte sind spielbar. Geprüft wurde automatisiert mit Playwright in Chromium (Software-Rendering, ohne Grafikkarte): Start, Tutorial komplett, alle 46 Gebäudestufen, alle 5 Burgen besiegt, Lager, Truhen, Rückzug, Niederlage, Speichern, Laden, Export, Import, alter und kaputter Spielstand, Handy-Bedienung im Pixel-7-Emulator hoch und quer. Keine Fehler in der Konsole.
+Alle Schritte sind spielbar. Geprüft wurde automatisiert mit Playwright in Chromium (Software-Rendering, ohne Grafikkarte): Start, Tutorial komplett, alle Gebäudestufen, alle 5 Burgen besiegt, 10 verschiedene Überfälle (mit und ohne Mauern, Türme, Truppen, Spieler), Lager, Truhen, Rückzug, Niederlage, Schnellreise, Wegpunkt, Speichern, Laden, Export, Import, Spielstand aus Version 1, kaputter Spielstand, Handy-Bedienung im Pixel-7-Emulator hoch und quer. Keine Fehler in der Konsole.
 
 Offen oder bekannte Fehler:
-- Nicht auf echten Geräten getestet: kein echtes Handy, kein Firefox, kein Safari. Die Bildrate wurde nur im Software-Rendering gemessen (etwa 12 FPS, ohne Grafikkarte), nicht am Laptop oder Handy.
-- Keine echte Wegfindung: Truppen und Gegner laufen direkt aufs Ziel zu und können kurz an Bäumen oder Felsen hängen. Wer zu weit zurückfällt, wird zum Spieler versetzt.
+- Nicht auf echten Geräten getestet: kein echtes Handy, kein Firefox, kein Safari. Die Bildrate wurde nur im Software-Rendering gemessen (etwa 12 FPS, ohne Grafikkarte), nicht am Laptop oder Handy. Die automatische Auflösung (senkt bei Ruckeln die Schärfe) ist deshalb nur auf Fehler geprüft, nicht auf ihre Wirkung.
+- Wegfindung gibt es nur für Banditen im Dorf (`js/wege.js`). Alle anderen laufen direkt aufs Ziel zu und weichen seitlich aus, wenn sie hängen bleiben. Wer zu weit zurückfällt, wird zum Spieler versetzt.
+- Wer die Seite mitten in einem Überfall neu lädt, beendet ihn. Beute, die ein Bandit in dem Moment gerade trägt, ist dann verloren.
 - Bäume zwischen Kamera und Figur werden ausgeblendet, ihre Kollision bleibt aber bestehen.
-- Balance nur mit automatisierten Kämpfen geprüft (Werte in `CONFIG.burgen` und `CONFIG.truppen`). Die Zeiten "erstes Gebäude nach 1 Minute" und "erste Burg nach 10 Minuten" sind geschätzt, nicht mit echten Spielern gemessen.
+- Balance nur mit automatisierten Kämpfen geprüft (Werte in `CONFIG.burgen`, `CONFIG.truppen` und `CONFIG.ueberfall`). Neue Töne sind nur auf Fehler geprüft, nicht angehört. Die Zeiten "erstes Gebäude nach 1 Minute" und "erste Burg nach 10 Minuten" sind geschätzt, nicht mit echten Spielern gemessen.
 - Abriss lässt sich nicht rückgängig machen (die Hälfte der Kosten kommt zurück).
 
 ## Zusammenarbeit
@@ -61,6 +63,13 @@ Offen oder bekannte Fehler:
 | `js/dorf.js` | Gebäude, Baumenü, Upgrades, Produktion |
 | `js/karte.js` | Minikarte, grosse Karte, Nebel |
 | `js/kampf.js` | Truppen, Burgen, Kampf |
+| `js/ueberfall.js` | nächtliche Überfälle auf das Dorf |
+| `js/wege.js` | Wegsuche auf dem Dorfraster (für Banditen) |
+| `js/held.js` | Heldenstufe und Erfahrung |
+| `js/aufgaben.js` | Aufgaben nach dem Tutorial, Aufgabenbuch, Wegweiser |
+| `js/reise.js` | Schnellreise ins Dorf und zu eigenen Burgen |
+| `js/leben.js` | Bewohner, Schornsteinrauch, Lagerfeuer (nur Dekoration) |
+| `js/effekte.js` | Funken, Staub, Rauch, Warnkreise, Kamerawackeln |
 | `js/ui.js` | Menüs, Anzeigen, Tutorial |
 | `js/speichern.js` | Laden, Speichern, Export, Import |
 | `js/sound.js` | Geräusche und Musik |
@@ -71,6 +80,9 @@ Offen oder bekannte Fehler:
 
 - Neues Gebiet: einen Eintrag in `REGIONS` (`js/regions.js`) anhängen, die Kommentare dort erklären die Felder. Burgen brauchen eine neue, eindeutige `id`. Die Insel wird aus dem festen Startwert erzeugt, das Dorf in der Mitte bleibt unverändert. Freier Platz für ein weiteres Gebiet liegt etwa bei x -165, z 150 mit Radius 110 (dort getestet: alter Spielstand lädt, Dorf und eroberte Burgen bleiben erhalten).
 - Spielstand: `CONFIG.version` erhöhen und in `js/speichern.js` einen Eintrag in `MIGRATIONEN` ergänzen, wenn sich der Aufbau des Spielstands ändert. `ergaenze()` füllt fehlende Felder auf und lässt unbekannte Burgen stehen.
+- Der Spielstand hat Version 2 (seit Heldenstufe, Aufgaben, Überfällen und Wegpunkt). Neue Felder oben im Zustand müssen auch in `ergaenze()` stehen, sonst gehen sie beim Laden verloren.
+- Neue Aufgabe: einen Eintrag in `CONFIG.aufgaben` anhängen. Die `id` steht im Spielstand und darf sich nie ändern. Neue Arten kommen in `MESSUNG` (`js/aufgaben.js`) dazu.
+- Mauern: Spieler, Truppen und Bewohner klettern darüber, nur Banditen werden aufgehalten. So kann sich niemand selbst einsperren.
 - Zum Untersuchen im Browser: `window.__G` enthält den ganzen Spielzustand.
 
 ## Spieldesign
@@ -81,7 +93,7 @@ Offen oder bekannte Fehler:
 
 ### Steuerung
 - Figur in der Third-Person-Ansicht, frei laufend.
-- PC: WASD laufen, Shift rennen, Maus Kamera, E interagieren, B Baumenü, M Karte.
+- PC: WASD laufen, Shift rennen, Maus Kamera, E interagieren (halten sammelt weiter), F oder Klick angreifen, Leertaste ausweichen, B Baumenü, M Karte, J Aufgabenbuch.
 - Handy: Joystick links, Wischen für die Kamera, grosse Knöpfe rechts.
 
 ### Welt
@@ -97,17 +109,30 @@ Offen oder bekannte Fehler:
 - 5 Stufen pro Gebäude. Die Rathausstufe begrenzt alle anderen.
 - Grundstück in Schritten gegen Gold vergrössern.
 - Produktion läuft auch offline weiter, höchstens 8 Stunden.
+- Bewohner laufen herum, arbeiten und gehen nachts schlafen. Nachts leuchten die Fenster.
+- Ein grüner Pfeil über einem Gebäude zeigt, dass der Ausbau gerade möglich ist.
+
+### Überfälle
+- Ab der ersten eroberten Burg kommen jede zweite Nacht Banditen, mit Vorwarnung und Himmelsrichtung. Nie während eines Burgangriffs. In den Einstellungen abschaltbar.
+- Sie laufen zum Rathaus, stehlen zusammen höchstens 15 % der Vorräte und fliehen. Wer einen fliehenden Banditen erwischt, bekommt die Beute zurück.
+- Mauern halten sie auf, eine Lücke lenkt sie um, Wachtürme schiessen auf sie. Kein Gebäude geht dauerhaft kaputt, eingerissene Mauern stehen danach wieder.
+
+### Held und Aufgaben
+- Erfahrung für besiegte Gegner, Burgen, Truhen und abgewehrte Überfälle. 10 Stufen, jede bringt mehr Schaden und Leben.
+- Nach dem Tutorial 23 Aufgaben mit Belohnung. Ein Wegweiser zeigt zum aktuellen Ziel, bei Burgen immer zur schwächsten freien.
 
 ### Erkunden
 - Unentdecktes liegt auf der Karte im Nebel und wird beim Erkunden aufgedeckt.
 - Burgen erscheinen erst auf der Karte, wenn man in ihrer Nähe war.
 - Dazu Schatztruhen, Rohstoffe und kleine Gegnerlager.
+- Auf der Karte: Klick aufs Dorf oder eine eigene Burg zum Reisen (nicht im Kampf), Klick auf eine freie Stelle für einen Wegpunkt.
 
 ### Burgen und Kampf
 - 5 Burgen am Start. Je weiter vom Dorf entfernt, desto stärker.
 - Vor dem Angriff anzeigen: Stufe, Verteidigung, mögliche Beute.
 - Truppen: Schwertkämpfer, Bogenschütze, Schildträger, Rammbock, jede mit klaren Stärken und Schwächen.
-- Kampf direkt in der Welt. Truppen folgen dem Spieler und greifen selbst an. Befehle: Angreifen, Folgen, Rückzug. Der Spieler kämpft mit.
+- Kampf direkt in der Welt. Truppen folgen dem Spieler und greifen selbst an. Befehle: Angreifen, Folgen, Rückzug. Der Spieler kämpft mit: jeder dritte Hieb ist stärker, die Ausweichrolle macht kurz unverwundbar.
+- Der Burgherr holt zu einem Wuchtschlag aus. Ein roter Kreis warnt, dann ausweichen.
 - Burgen haben Mauern, Tor, Türme, Wachen und einen Burgherrn als Boss.
 - Sieg: Beute, und die Burg bringt laufend Gold. Niederlage: Truppen verloren, Dorf bleibt unbeschädigt.
 

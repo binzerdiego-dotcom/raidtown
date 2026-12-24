@@ -19,6 +19,22 @@ export const F = {
   feind: 0xc0392b, feindDunkel: 0x7d241b, bandit: 0x6d5a3a, banditDunkel: 0x4a3c26,
 };
 
+// Nachts leuchten Fenster und Feuer: der Shader erkennt sie an ihrer Farbe, das kostet keine Lichtquelle.
+// Der Wert steht in LEUCHTEN.value (0 = Tag, 1 = Nacht) und wird in welt.js gesetzt.
+export const LEUCHTEN = { value: 0 };
+MAT.vertex.onBeforeCompile = (sh) => {
+  sh.uniforms.uLeuchten = LEUCHTEN;
+  sh.uniforms.uFenster = { value: new THREE.Color(F.fenster) };
+  sh.uniforms.uFeuer = { value: new THREE.Color(F.feuer) };
+  sh.uniforms.uFeuerGelb = { value: new THREE.Color(F.feuerGelb) };
+  sh.fragmentShader = 'uniform float uLeuchten;\nuniform vec3 uFenster;\nuniform vec3 uFeuer;\nuniform vec3 uFeuerGelb;\n' + sh.fragmentShader.replace(
+    '#include <color_fragment>',
+    `#include <color_fragment>
+    if (distance(vColor.rgb, uFenster) < 0.012) totalEmissiveRadiance += vec3(1.0, 0.62, 0.22) * uLeuchten;
+    else if (distance(vColor.rgb, uFeuer) < 0.02 || distance(vColor.rgb, uFeuerGelb) < 0.02) totalEmissiveRadiance += vColor.rgb * (0.35 + 0.9 * uLeuchten);`
+  );
+};
+
 const geoCache = new Map();
 function prim(key, fn) {
   let g = geoCache.get(key);
@@ -617,6 +633,10 @@ export function figurModell(typ, team) {
     feind: [F.feind, F.feindDunkel],
     bandit: [F.bandit, F.banditDunkel],
     held: [0x2e9a5a, 0x1e6a3e],
+    dorf0: [0xb0713a, 0x7a4a22],
+    dorf1: [0x8a9a4a, 0x5a6a2a],
+    dorf2: [0xc9a04a, 0x8a6a2a],
+    dorf3: [0x9a5a6a, 0x6a3a4a],
   }[team];
   const [haupt, dunkel] = farben;
 
@@ -683,6 +703,18 @@ export function figurModell(typ, team) {
   if (typ === 'bandit' || typ === 'banditBogen') {
     koerper.box(0.46, 0.12, 0.46, 0, 1.68, 0, 0x8a2a2a);
     koerper.box(0.44, 0.14, 0.1, 0, 1.47, 0.18, 0x3a3a3a);
+  }
+  if (typ === 'bewohner') {
+    koerper.box(0.5, 0.5, 0.03, 0, 0.72, 0.2, F.stoff);
+    if (team === 'dorf0' || team === 'dorf2') {
+      // Strohhut
+      koerper.zyl(0.42, 0.06, 0, 1.96, 0, F.stroh, 8);
+      koerper.zyl(0.24, 0.2, 0, 2.0, 0, F.stroh, 8, 0.8);
+    } else {
+      // Kopftuch
+      koerper.box(0.47, 0.2, 0.47, 0, 1.84, 0, dunkel);
+      koerper.box(0.47, 0.35, 0.08, 0, 1.55, -0.2, dunkel);
+    }
   }
   if (typ === 'held') {
     koerper.box(0.46, 0.14, 0.46, 0, 1.78, 0, 0x6b3e1e);

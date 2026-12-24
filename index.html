@@ -16,12 +16,13 @@
   <canvas id="spiel"></canvas>
   <canvas id="overlay"></canvas>
   <div id="blitz"></div>
+  <div id="blende"></div>
 
   <!-- Anzeigen im Spiel -->
   <div id="hud" class="versteckt">
     <div id="rohstoffe"></div>
     <div id="kampfInfo" class="versteckt"></div>
-    <div id="aufgabe">
+    <div id="aufgabe" title="Aufgabenbuch öffnen (J)">
       <div class="titel" id="aufgabeTitel">Aufgabe</div>
       <div id="aufgabeText"></div>
       <div id="aufgabeHinweis"></div>
@@ -33,6 +34,8 @@
     <button id="knopfMenue" title="Menü (Esc)">☰</button>
     <div id="statusBox">
       <div id="lebenLeiste"><div id="lebenFuell"></div><span id="lebenText"></span></div>
+      <div id="epLeiste"><div id="epFuell"></div></div>
+      <div id="heldText"></div>
       <div id="armee"></div>
       <div id="befehle">
         <button data-befehl="angriff" title="Taste 1">⚔️ <span class="pc">1</span> Angreifen</button>
@@ -42,7 +45,7 @@
     </div>
     <div id="hinweis" class="versteckt"></div>
     <div id="fortschritt" class="versteckt"><div id="fortschrittFuell"></div></div>
-    <div id="pcTasten">WASD laufen · Shift rennen · Maus Kamera · E Aktion · F/Klick Angriff · B Bauen · M Karte · Esc Menü</div>
+    <div id="pcTasten">WASD laufen · Shift rennen · Maus Kamera · E Aktion · F/Klick Angriff · Leertaste Ausweichen · B Bauen · M Karte · J Aufgaben · Esc Menü</div>
   </div>
 
   <!-- Handy-Steuerung -->
@@ -53,6 +56,7 @@
       <button data-m="karte" class="mk">🗺️</button>
       <button data-m="bauen" class="mk">🔨</button>
       <button data-m="rennen" class="mk">🏃</button>
+      <button data-m="rolle" class="mk">💨</button>
       <button data-m="aktion" class="mk gross" id="mobilAktion">✋</button>
       <button data-m="angriff" class="mk gross">⚔️</button>
     </div>

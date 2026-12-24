@@ -85,6 +85,15 @@ export function erstelleSound(G) {
   const KLAENGE = {
     klick: () => ton(720, 0.05, 'square', 0.05),
     schwung: () => rauschen(0.16, 0.18, 900, 'bandpass', 0, 2600),
+    schwungStark: () => { rauschen(0.24, 0.26, 600, 'bandpass', 0, 3200); ton(150, 0.16, 'triangle', 0.12, 0, 320); },
+    rolle: () => rauschen(0.26, 0.2, 500, 'bandpass', 0, 1400),
+    warnung: () => { ton(330, 0.16, 'sawtooth', 0.1, 0, 440); ton(330, 0.16, 'sawtooth', 0.1, 0.2, 440); },
+    wucht: () => { ton(70, 0.6, 'sine', 0.7, 0, 26); rauschen(0.5, 0.45, 700, 'lowpass', 0, 90); },
+    aufstieg: () => arpeggio([523, 659, 784, 1047, 1319, 1568], 0.07, 'triangle', 0.18, 0.4),
+    reise: () => rauschen(0.7, 0.16, 300, 'bandpass', 0, 1800),
+    vogel: () => { const f = 2200 + Math.random() * 1400; for (let i = 0; i < 2 + Math.floor(Math.random() * 3); i++) ton(f, 0.07, 'sine', 0.035, i * 0.11, f * (1.1 + Math.random() * 0.3)); },
+    grille: () => { for (let i = 0; i < 5; i++) ton(4300, 0.03, 'sine', 0.014, i * 0.055); },
+    welle: () => rauschen(0.98, 0.05, 420, 'lowpass', 0, 200),
     treffer: () => { ton(170, 0.12, 'square', 0.12, 0, 70); rauschen(0.07, 0.18, 2500, 'highpass'); },
     hacken: () => { ton(240, 0.09, 'triangle', 0.3, 0, 120); rauschen(0.06, 0.25, 1600); },
     stein: () => { ton(950, 0.06, 'square', 0.08, 0, 520); rauschen(0.08, 0.22, 3800, 'highpass'); },
@@ -152,22 +161,40 @@ export function erstelleSound(G) {
     }
   }
 
+  let umgebungIn = 2;
+  let welleIn = 1;
+
+  function spiele(name) {
+    if (!ctx || ctx.state !== 'running' || !KLAENGE[name]) return;
+    const jetzt = performance.now();
+    if (letzteZeit[name] && jetzt - letzteZeit[name] < 45) return;
+    letzteZeit[name] = jetzt;
+    try {
+      KLAENGE[name]();
+    } catch (e) {
+      // Ein einzelner Ton darf das Spiel nie anhalten
+    }
+  }
+
   return {
     init,
     setzeLautstaerke,
-    spiele(name) {
-      if (!ctx || ctx.state !== 'running' || !KLAENGE[name]) return;
-      const jetzt = performance.now();
-      if (letzteZeit[name] && jetzt - letzteZeit[name] < 45) return;
-      letzteZeit[name] = jetzt;
-      try {
-        KLAENGE[name]();
-      } catch (e) {
-        // Ein einzelner Ton darf das Spiel nie anhalten
-      }
-    },
+    spiele,
     kampfMusik(an) {
       kampfModus = !!an;
+    },
+    // Vögel am Tag, Grillen in der Nacht, Wellen am Ufer
+    umgebung(dt, tag, amMeer) {
+      umgebungIn -= dt;
+      if (umgebungIn <= 0) {
+        umgebungIn = tag ? 3 + Math.random() * 7 : 1.2 + Math.random() * 2;
+        if (!kampfModus) spiele(tag ? 'vogel' : 'grille');
+      }
+      welleIn -= dt;
+      if (welleIn <= 0) {
+        welleIn = 2.4 + Math.random() * 1.6;
+        if (amMeer) spiele('welle');
+      }
     },
   };
 }

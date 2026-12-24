@@ -105,6 +105,9 @@ export function erstelleKarte(G) {
     G.ui.toast(`Schatztruhe! ${Object.keys(erhalten).map((r) => `${ROHSTOFF_SYMBOL[r]} ${zahl(erhalten[r])}`).join('  ')}`, 4);
     G.sound.spiele('truhe');
     G.state.statistik.truhen = (G.state.statistik.truhen || 0) + 1;
+    G.effekte.funken(t.x, t.y + 1, t.z, { farben: [0xffd24a, 0xf2c230, 0xfff3b0], anzahl: 24, tempo: 3, hoch: 6, groesse: 0.15, dauer: 1 });
+    G.held.ep(CONFIG.held.epTruhe * t.schwierigkeit);
+    G.aufgaben.pruefe();
     G.speichern();
   }
 
@@ -170,6 +173,27 @@ export function erstelleKarte(G) {
     for (const t of G.kampf.einheitenFuerKarte()) {
       const p = zuPixel(t.pos.x, t.pos.z);
       ctx.fillRect(p.x - 1.5, p.y - 1.5, 3, 3);
+    }
+    ctx.fillStyle = '#ff5a4a';
+    for (const e of G.ueberfall.banditen) {
+      if (e.tot) continue;
+      const p = zuPixel(e.pos.x, e.pos.z);
+      ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
+    }
+    // Aktuelles Ziel: auf der Minikarte notfalls am Rand
+    const ziel = G.aufgaben.ziel();
+    if (ziel) {
+      const p = zuPixel(ziel.x, ziel.z);
+      if (!gross) {
+        const m = mini.width / 2, dx = p.x - m, dy = p.y - m, d = Math.hypot(dx, dy), max = m - 14;
+        if (d > max) { p.x = m + (dx / d) * max; p.y = m + (dy / d) * max; }
+      }
+      ctx.strokeStyle = '#ffe08a';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, gross ? 17 : 8, 0, Math.PI * 2);
+      ctx.stroke();
+      if (ziel.eigen || !gross) { ctx.fillStyle = '#fff'; text(ziel.symbol, p.x, p.y, gross ? 16 : 10); }
     }
     // Spieler-Pfeil
     const sp = G.spieler;
@@ -275,11 +299,34 @@ export function erstelleKarte(G) {
         return;
       }
     }
+    if (Math.hypot(x, z) < 14 / grossLayout.massstab + 6) {
+      karte.schliesse();
+      G.reise.dorfPanel();
+      return;
+    }
+    // Freie Stelle: Wegpunkt setzen, noch einmal in der Nähe tippen löscht ihn
+    const alt = G.state.wegpunkt;
+    G.aufgaben.setzeWegpunkt(alt && Math.hypot(alt.x - x, alt.z - z) < 14 / grossLayout.massstab ? null : { x, z });
+    G.sound.spiele('klick');
   });
   document.getElementById('karteZu').addEventListener('click', () => karte.schliesse());
 
+  let land = null; // Felder über dem Meeresspiegel, erst bei Bedarf berechnet
   const karte = {
     aufgedeckt,
+    offeneTruhen: () => truhen.filter((t) => !t.offen && aufgedeckt(t.x, t.z)),
+    // Erkundeter Anteil der Insel in Prozent (Meer zählt nicht, sonst wären 100 % unerreichbar)
+    prozent() {
+      if (!land) {
+        land = [];
+        for (let j = 0; j < N; j++) {
+          for (let i = 0; i < N; i++) if (G.welt.hoehe(-W + (i + 0.5) * zelle, -W + (j + 0.5) * zelle) > 0) land.push(j * N + i);
+        }
+      }
+      let n = 0;
+      for (const i of land) n += nebel[i];
+      return (n / land.length) * 100;
+    },
     get istOffen() { return offen; },
     oeffne() {
       if (offen) return;
@@ -289,10 +336,8 @@ export function erstelleKarte(G) {
       zeichneGross();
       const entdeckt = G.kampf.burgen.filter((b) => b.entdeckt).length;
       const erobert = G.kampf.burgen.filter((b) => b.erobert).length;
-      let prozent = 0;
-      for (let i = 0; i < nebel.length; i++) prozent += nebel[i];
       document.getElementById('kartenInfo').textContent =
-        `Burgen entdeckt: ${entdeckt} / ${G.kampf.burgen.length} · erobert: ${erobert} · Karte aufgedeckt: ${Math.round((prozent / nebel.length) * 100)} %  ·  Tippe auf eine Burg für Infos`;
+        `Burgen entdeckt: ${entdeckt} / ${G.kampf.burgen.length} · erobert: ${erobert} · Insel erkundet: ${Math.round(karte.prozent())} %  ·  Tippe auf eine Burg für Infos, aufs Dorf zum Reisen, auf eine freie Stelle für einen Wegpunkt`;
       G.sound.spiele('klick');
     },
     schliesse() {

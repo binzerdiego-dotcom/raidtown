@@ -14,7 +14,7 @@ python3 -m http.server 8000
 
 Danach im Browser `http://localhost:8000` öffnen. Three.js wird von cdn.jsdelivr.net geladen, beim ersten Start braucht es also Internet.
 
-Steuerung am PC: WASD laufen, Shift rennen, Klick ins Bild für die Maus-Kamera (oder rechte Maustaste halten), E Aktion, F oder Klick angreifen, B Baumenü, M Karte, Esc Menü. Am Handy: links wischen zum Laufen, rechts wischen für die Kamera, Knöpfe rechts.
+Steuerung am PC: WASD laufen, Shift rennen, Klick ins Bild für die Maus-Kamera (oder rechte Maustaste halten), E Aktion, F oder Klick angreifen, Leertaste ausweichen, B Baumenü, M Karte (Klick aufs Dorf oder eine eigene Burg reist dorthin), J Aufgabenbuch, Esc Menü. Am Handy: links wischen zum Laufen, rechts wischen für die Kamera, Knöpfe rechts.
 
 ## Mitmachen
 

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { CONFIG, ROHSTOFFE, ROHSTOFF_NAME, ROHSTOFF_SYMBOL } from './config.js';
 import { MAT, gebaeudeModell, geruestModell } from './modelle.js';
-import { kostenText, zeitText, zahl, el } from './hilfe.js';
+import { kostenText, zeitText, zahl, el, smoothstep } from './hilfe.js';
 
 const Z = CONFIG.dorf.zelle;
 const NIVEAU = CONFIG.welt.dorfNiveau;
@@ -16,7 +16,9 @@ export function erstelleDorf(G) {
 
   const dorf = {
     bauModus: null, // { typ, id (beim Verschieben), gx, gz, rot, gueltig, vorschau }
+    version: 0, // zählt jede Änderung an den Gebäuden, damit Wege neu berechnet werden
   };
+  const gebrochen = new Set(); // ids von Mauern, die ein Überfall gerade eingerissen hat
 
   // ------------------------------------------------------------ Werte
   const gb = () => G.state.gebaeude;
@@ -126,9 +128,51 @@ export function erstelleDorf(G) {
     return true;
   }
 
+  // Belegte Rasterfelder als "gx,gz" -> Gebäude (für die Wegfindung)
+  dorf.belegung = () => {
+    const karte = new Map();
+    for (const b of gb()) {
+      const [w, d] = masse(b.typ, b.rot);
+      for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) karte.set(`${b.gx + i},${b.gz + j}`, b);
+    }
+    return karte;
+  };
+  dorf.zellen = (b) => {
+    const [w, d] = masse(b.typ, b.rot);
+    const l = [];
+    for (let i = 0; i < w; i++) for (let j = 0; j < d; j++) l.push({ gx: b.gx + i, gz: b.gz + j });
+    return l;
+  };
+  // Abstand eines Punktes zur Aussenkante eines Gebäudes
+  dorf.abstandZu = (b, p) => {
+    const m = mitte(b.typ, b.gx, b.gz, b.rot);
+    const [w, d] = masse(b.typ, b.rot);
+    return Math.hypot(Math.max(Math.abs(p.x - m.x) - (w * Z) / 2, 0), Math.max(Math.abs(p.z - m.z) - (d * Z) / 2, 0));
+  };
+
+  // Mauern gehen bei einem Überfall nur vorübergehend kaputt und stehen danach wieder
+  dorf.istGebrochen = (b) => gebrochen.has(b.id);
+  dorf.brecheMauer = (b) => {
+    gebrochen.add(b.id);
+    const o = objekte.get(b.id);
+    if (o) o.mesh.scale.y = 0.12;
+    dorf.version++;
+  };
+  dorf.repariereMauern = () => {
+    const n = gebrochen.size;
+    for (const id of gebrochen) {
+      const o = objekte.get(id);
+      if (o) o.mesh.scale.y = 1;
+    }
+    gebrochen.clear();
+    if (n) dorf.version++;
+    return n;
+  };
+
   // ------------------------------------------------------------ Meshes
   function baueObjekt(b) {
     entferneObjekt(b.id);
+    dorf.version++;
     const m = mitte(b.typ, b.gx, b.gz, b.rot);
     const o = {};
     const stufe = Math.max(1, b.stufe);
@@ -138,6 +182,7 @@ export function erstelleDorf(G) {
     o.mesh.castShadow = true;
     o.mesh.receiveShadow = true;
     if (b.stufe === 0) o.mesh.scale.set(1, 0.15, 1);
+    else if (gebrochen.has(b.id)) o.mesh.scale.y = 0.12;
     gruppe.add(o.mesh);
     if (b.bauEnde) {
       const [w, d] = masse(b.typ, b.rot);
@@ -153,6 +198,7 @@ export function erstelleDorf(G) {
     if (!o) return;
     gruppe.remove(o.mesh);
     if (o.geruest) gruppe.remove(o.geruest);
+    dorf.version++;
     objekte.delete(id);
   }
 
@@ -200,6 +246,7 @@ export function erstelleDorf(G) {
 
   dorf.laden = (st) => {
     for (const id of [...objekte.keys()]) entferneObjekt(id);
+    gebrochen.clear();
     dorf.abbrechen();
     if (!st.gebaeude.some((b) => b.typ === 'rathaus')) {
       // Rathaus fehlt (z. B. bei einem kaputten Spielstand): wieder in die Mitte setzen
@@ -431,8 +478,11 @@ export function erstelleDorf(G) {
       const frei = Object.values(CONFIG.truppen).filter((t) => t.kaserne <= stufe).map((t) => t.name);
       return `Bildet aus: ${frei.join(', ')}`;
     }
-    if (typ === 'mauer') return `❤️ +${(c.lebenBonusProStufe * stufe * 100).toFixed(1)} % Leben für Truppen`;
-    if (typ === 'wachturm') return `🗡️ +${Math.round(c.schadenBonus[stufe - 1] * 100)} % Truppenschaden, 👁️ Sicht ${c.sicht[stufe - 1]} m`;
+    if (typ === 'mauer') return `🧱 ${CONFIG.ueberfall.mauerLeben[stufe - 1]} Haltbarkeit bei Überfällen, ❤️ +${(c.lebenBonusProStufe * stufe * 100).toLocaleString('de-DE', { minimumFractionDigits: 1 })} % Leben für Truppen`;
+    if (typ === 'wachturm') {
+      const t = CONFIG.ueberfall.turm;
+      return `🏹 ${t.schaden + t.schadenProStufe * stufe} Schaden je Schuss auf Banditen, 🗡️ +${Math.round(c.schadenBonus[stufe - 1] * 100)} % Truppenschaden, 👁️ Sicht ${c.sicht[stufe - 1]} m`;
+    }
     return '';
   }
 
@@ -523,7 +573,7 @@ export function erstelleDorf(G) {
   dorf.bauMenue = () => {
     if (dorf.bauModus) { dorf.abbrechen(); return; }
     G.ui.oeffnePanel('🔨 Baumenü', (box) => {
-      box.append(el('p', 'klein', `Rathaus Stufe ${dorf.rathausStufe()} · Grundstück ${dorf.grundstueckZellen()} × ${dorf.grundstueckZellen()} · R dreht, Klick baut`));
+      box.append(el('p', 'klein', `Rathaus Stufe ${dorf.rathausStufe()} · Grundstück ${dorf.grundstueckZellen()} × ${dorf.grundstueckZellen()} ${G.istMobil ? '' : ' · R dreht, Klick baut'}`));
       const raster = el('div', 'bauRaster');
       for (const typ of Object.keys(CONFIG.gebaeude)) {
         const c = cfgVon(typ);
@@ -566,14 +616,43 @@ export function erstelleDorf(G) {
     };
   };
 
-  dorf.kollision = (pos, r) => {
-    if (Math.abs(pos.x) > 60 || Math.abs(pos.z) > 60) return;
-    for (const b of gb()) {
+  // Kollisionsboxen aller Gebäude, neu berechnet nur nach Änderungen
+  let boxen = [];
+  let boxenVersion = -1;
+  function aktuelleBoxen() {
+    if (boxenVersion === dorf.version) return boxen;
+    boxenVersion = dorf.version;
+    boxen = gb().filter((b) => !gebrochen.has(b.id)).map((b) => {
       const m = mitte(b.typ, b.gx, b.gz, b.rot);
       const [w, d] = masse(b.typ, b.rot);
-      const hw = (w * Z) / 2 - 0.5, hd = (d * Z) / 2 - 0.5;
-      schiebeAusBox(pos, r, m.x - hw, m.x + hw, m.z - hd, m.z + hd);
+      const mauer = b.typ === 'mauer';
+      // Mauern reichen in der Länge bis an die Nachbarmauer, damit keine Lücke bleibt
+      const hw = mauer ? (b.rot % 2 ? 0.8 : 1.5) : (w * Z) / 2 - 0.5;
+      const hd = mauer ? (b.rot % 2 ? 1.5 : 0.8) : (d * Z) / 2 - 0.5;
+      const hoehe = mauer ? gebaeudeModell('mauer', Math.max(1, b.stufe)).boundingBox.max.y : 0;
+      return { minX: m.x - hw, maxX: m.x + hw, minZ: m.z - hd, maxZ: m.z + hd, mauer, hoehe };
+    });
+    return boxen;
+  }
+  // freund: Spieler, Truppen und Bewohner klettern über die eigenen Mauern, Banditen nicht
+  dorf.kollision = (pos, r, freund = true) => {
+    if (Math.abs(pos.x) > 60 || Math.abs(pos.z) > 60) return;
+    for (const b of aktuelleBoxen()) {
+      if (b.mauer && freund) continue;
+      schiebeAusBox(pos, r, b.minX, b.maxX, b.minZ, b.maxZ);
     }
+  };
+  // Wie hoch eine Figur gerade auf einer Mauer steht (0 = am Boden)
+  dorf.kletterHoehe = (pos) => {
+    if (Math.abs(pos.x) > 50 || Math.abs(pos.z) > 50) return 0;
+    let h = 0;
+    for (const b of aktuelleBoxen()) {
+      if (!b.mauer) continue;
+      const dx = Math.max(b.minX - pos.x, pos.x - b.maxX, 0), dz = Math.max(b.minZ - pos.z, pos.z - b.maxZ, 0);
+      const d = Math.hypot(dx, dz);
+      if (d < 0.8) h = Math.max(h, b.hoehe * (1 - smoothstep(0, 0.8, d)));
+    }
+    return h;
   };
 
   dorf.meshes = () => {
@@ -602,6 +681,22 @@ export function erstelleDorf(G) {
     return liste;
   };
 
+  // Gebäude, die sich gerade ausbauen lassen: über ihnen schwebt ein Pfeil
+  let ausbauListe = [];
+  let ausbauTimer = 0;
+  dorf.ausbauHinweise = () => ausbauListe;
+  function sucheAusbau() {
+    const sp = G.spieler.pos;
+    ausbauListe = [];
+    if (Math.hypot(sp.x, sp.z) > 75) return;
+    for (const b of gb()) {
+      if (b.typ === 'mauer' || b.stufe < 1 || !dorf.kannUpgraden(b).ok) continue;
+      const m = mitte(b.typ, b.gx, b.gz, b.rot);
+      if (Math.hypot(m.x - sp.x, m.z - sp.z) > 45) continue;
+      ausbauListe.push({ x: m.x, y: NIVEAU + gebaeudeModell(b.typ, b.stufe).boundingBox.max.y + 0.7, z: m.z });
+    }
+  }
+
   // ------------------------------------------------------------ Update
   let prodTimer = 0;
   dorf.update = (dt) => {
@@ -615,6 +710,9 @@ export function erstelleDorf(G) {
         const c = cfgVon(b.typ);
         G.ui.toast(neu ? `${c.symbol} ${c.name} ist fertig!` : `${c.symbol} ${c.name} ist jetzt Stufe ${b.stufe}!`);
         G.sound.spiele('fertig');
+        const m = mitte(b.typ, b.gx, b.gz, b.rot);
+        G.effekte.funken(m.x, NIVEAU + 2.5, m.z, { farben: [0xffd24a, 0xfff3b0, 0xffffff], anzahl: b.typ === 'mauer' ? 6 : 26, tempo: 5, hoch: 6, groesse: 0.18, streuung: 3, dauer: 1.1 });
+        G.effekte.staub(m.x, m.z, b.typ === 'mauer' ? 1 : 5, 0.6);
         G.ui.panelNeu();
         G.pruefeTutorial();
         if (b.typ === 'wachturm') G.karte.dorfAufdecken();
@@ -626,6 +724,11 @@ export function erstelleDorf(G) {
           o.mesh.scale.y = 0.15 + 0.85 * Math.min(1, 1 - (b.bauEnde - jetzt) / gesamt);
         }
       }
+    }
+    ausbauTimer -= dt;
+    if (ausbauTimer <= 0) {
+      ausbauTimer = 0.5;
+      sucheAusbau();
     }
     prodTimer -= dt;
     if (prodTimer <= 0) {
