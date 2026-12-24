@@ -25,6 +25,10 @@ Offen oder bekannte Fehler:
 - Balance nur mit automatisierten Kämpfen geprüft (Werte in `CONFIG.burgen` und `CONFIG.truppen`). Die Zeiten "erstes Gebäude nach 1 Minute" und "erste Burg nach 10 Minuten" sind geschätzt, nicht mit echten Spielern gemessen.
 - Abriss lässt sich nicht rückgängig machen (die Hälfte der Kosten kommt zurück).
 
+Neue Gebiete (erledigt): Frostland im Norden, Wüste im Südwesten, Vulkan im Südosten. Dazu 5 Burgen (jetzt 10), 9 Lager, 15 Truhen, 8 sammelbare Pflanzen und Steine, 3 Gegner (Frostwolf, Sandskorpion, Glutgolem), Wetter, Lavaseen und Wahrzeichen mit besonderen Truhen. Geprüft mit Playwright in Chromium: alle Orte zu Fuss erreichbar, neue Burgen und Lager besiegt, Truhen, Sammeln, Lava, alter und kaputter Spielstand, Pixel-7-Emulator hoch und quer. Dorf, alte Burgen, Lager und Truhen stehen am selben Platz wie vorher.
+- Alte Küsten, die jetzt an neues Land grenzen, haben sich verändert (etwa 5 % der alten Landfläche, dort bis zu 8,5 m höher, dazu Farbübergänge). Im Dorf hat sich die Höhe nirgends geändert.
+- Lava hält Truppen und Gegner nur auf, sie nehmen keinen Schaden. Nur der Spieler verbrennt sich am Rand.
+
 ## Zusammenarbeit
 
 - Vor jeder Aufgabe den neuesten Stand von `main` holen.
@@ -65,11 +69,15 @@ Offen oder bekannte Fehler:
 | `js/speichern.js` | Laden, Speichern, Export, Import |
 | `js/sound.js` | Geräusche und Musik |
 | `js/modelle.js` | alle Modelle aus einfachen Formen (Gebäude je Stufe, Figuren, Burgen, Pflanzen) |
+| `js/wetter.js` | Schnee, Sandsturm, Ascheregen je Gebiet (Werte in `CONFIG.wetter`) |
+| `js/lava.js` | Lavaseen, Lichtschein, Rauch über dem Krater, Verbrennung |
 | `js/hilfe.js` | kleine Hilfsfunktionen (Zufall mit Startwert, Rauschen, Texte) |
 
 ### Hinweise für Änderungen
 
-- Neues Gebiet: einen Eintrag in `REGIONS` (`js/regions.js`) anhängen, die Kommentare dort erklären die Felder. Burgen brauchen eine neue, eindeutige `id`. Die Insel wird aus dem festen Startwert erzeugt, das Dorf in der Mitte bleibt unverändert. Freier Platz für ein weiteres Gebiet liegt etwa bei x -165, z 150 mit Radius 110 (dort getestet: alter Spielstand lädt, Dorf und eroberte Burgen bleiben erhalten).
+- Neues Gebiet: einen Eintrag in `REGIONS` (`js/regions.js`) anhängen, die Kommentare dort erklären die Felder. Burgen und besondere Truhen brauchen eine neue, eindeutige `id`. Die Insel wird aus dem festen Startwert erzeugt, das Dorf in der Mitte bleibt unverändert. Alle sechs Plätze rund ums Dorf sind belegt: Für ein siebtes Gebiet muss `CONFIG.welt.halbeGroesse` wachsen (in Schritten von 20), der Kartennebel alter Spielstände wird dabei umgerechnet.
+- Neue Pflanze oder neuer Stein: Modell in `VEG` (`js/modelle.js`), Werte in `CONFIG.sammeln`. Hohe Gewächse zusätzlich in `KRONE` (`js/welt.js`), steile Standorte in `steilGrenze`. Ohne Eintrag in `CONFIG.sammeln` ist es reine Deko.
+- Neuer Gegner: Werte in `CONFIG.gegner` (mit `angriffsKat` und `zielKat`), Körper in `WESEN` (`js/modelle.js`), dann in `typen` eines Gebiets eintragen.
 - Spielstand: `CONFIG.version` erhöhen und in `js/speichern.js` einen Eintrag in `MIGRATIONEN` ergänzen, wenn sich der Aufbau des Spielstands ändert. `ergaenze()` füllt fehlende Felder auf und lässt unbekannte Burgen stehen.
 - Zum Untersuchen im Browser: `window.__G` enthält den ganzen Spielzustand.
 
@@ -86,9 +94,9 @@ Offen oder bekannte Fehler:
 
 ### Welt
 - Eine grosse Insel, vom Meer begrenzt, aufgebaut aus einem Raster von Feldern (Chunks).
-- Dorf in der Mitte. Startgebiete: Wald, Strand, Berge.
+- Dorf in der Mitte. Startgebiete: Wald, Strand, Berge. Dazugekommen: Frostland, Wüste, Vulkan.
 - Jedes Gebiet steht in `REGIONS`: Name, Position, Farben, Rohstoffe, Gegner, Burgen, Schwierigkeit.
-- **Wichtig:** Neue Gebiete (Schnee, Wüste, Vulkan) kommen nur durch einen neuen Eintrag in `REGIONS` dazu. Alte Spielstände und Dörfer dürfen dabei nie kaputtgehen.
+- **Wichtig:** Neue Gebiete kommen nur durch einen neuen Eintrag in `REGIONS` dazu. Alte Spielstände und Dörfer dürfen dabei nie kaputtgehen.
 
 ### Dorf
 - Rohstoffe: Holz, Stein, Nahrung, Gold.
@@ -104,7 +112,7 @@ Offen oder bekannte Fehler:
 - Dazu Schatztruhen, Rohstoffe und kleine Gegnerlager.
 
 ### Burgen und Kampf
-- 5 Burgen am Start. Je weiter vom Dorf entfernt, desto stärker.
+- 10 Burgen (5 davon in den neuen Gebieten). Je weiter vom Dorf entfernt, desto stärker.
 - Vor dem Angriff anzeigen: Stufe, Verteidigung, mögliche Beute.
 - Truppen: Schwertkämpfer, Bogenschütze, Schildträger, Rammbock, jede mit klaren Stärken und Schwächen.
 - Kampf direkt in der Welt. Truppen folgen dem Spieler und greifen selbst an. Befehle: Angreifen, Folgen, Rückzug. Der Spieler kämpft mit.

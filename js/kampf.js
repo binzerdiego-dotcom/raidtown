@@ -45,9 +45,9 @@ export function erstelleKampf(G) {
       this.flaeche = w.flaeche || 0;
       this.lockt = !!w.lockt;
       this.name = w.name;
-      this.angriffsKat = ANGRIFFS_KAT[opt.typ];
-      this.kategorie = ZIEL_KAT[opt.typ];
-      this.radius = opt.typ === 'ramme' ? 1.3 : opt.typ === 'boss' ? 0.75 : 0.45;
+      this.angriffsKat = w.angriffsKat ?? ANGRIFFS_KAT[opt.typ];
+      this.kategorie = w.zielKat ?? ZIEL_KAT[opt.typ];
+      this.radius = w.radius ?? (opt.typ === 'ramme' ? 1.3 : opt.typ === 'boss' ? 0.75 : 0.45);
       this.stationaer = !!opt.stationaer;
       this.burg = opt.burg || null;
       this.lagerRef = opt.lager || null;
@@ -104,7 +104,7 @@ export function erstelleKampf(G) {
     const f = Math.abs(dx) > Math.abs(dz) ? { x: Math.sign(dx), z: 0 } : { x: 0, z: Math.sign(dz) };
     const rr = { x: f.z, z: -f.x };
     const ry = Math.atan2(f.x, f.z);
-    const modell = burgModell(daten.stufe, hs);
+    const modell = burgModell(daten.stufe, hs, daten.farben);
     const gruppe = new THREE.Group();
     gruppe.position.set(daten.x, daten.hoehe, daten.z);
     gruppe.rotation.y = ry;
@@ -623,6 +623,7 @@ export function erstelleKampf(G) {
       }
       f.koerper.position.y = bewegt ? Math.abs(Math.sin(e.schritt += dt * 6)) * 0.05 : 0;
     }
+    if (f.nachziehen) f.nachziehen();
     return false;
   }
 
@@ -868,6 +869,7 @@ export function erstelleKampf(G) {
   };
 
   kampf.kollision = (pos, r) => {
+    G.welt.festeKollision(pos, r);
     for (const b of kampf.burgen) {
       if (Math.abs(pos.x - b.x) > b.hs + 4 || Math.abs(pos.z - b.z) > b.hs + 4) continue;
       for (const bx of b.boxen) {
@@ -998,7 +1000,7 @@ export function erstelleKampf(G) {
       // Burgen entdecken und Rückzug prüfen
       for (const b of kampf.burgen) {
         const d = dist2(sp.pos, b);
-        b.gruppe.visible = d < 360;
+        b.gruppe.visible = d < G.scene.fog.far + b.hs * 1.5 + 20; // dahinter verschluckt sie der Nebel
         if (!b.entdeckt && d < CONFIG.burgen.entdeckRadius) {
           b.entdeckt = true;
           G.state.burgen[b.id] = { ...(G.state.burgen[b.id] || {}), entdeckt: true };
@@ -1021,7 +1023,7 @@ export function erstelleKampf(G) {
             lagerBesetzen(l);
           }
         }
-        l.mesh.visible = d < 300;
+        l.mesh.visible = d < G.scene.fog.far + 20;
       }
       // Kampfanzeige
       const b = kampf.aktiveBurg;

@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { CONFIG, ROHSTOFFE, ROHSTOFF_SYMBOL } from './config.js';
 import { erstelleWelt } from './welt.js';
+import { erstelleWetter } from './wetter.js';
+import { erstelleLava } from './lava.js';
 import { erstelleSpieler } from './spieler.js';
 import { erstelleDorf } from './dorf.js';
 import { erstelleKampf } from './kampf.js';
@@ -227,6 +229,8 @@ function aufbauen() {
   G.sound = erstelleSound(G);
   G.speicher = erstelleSpeicher();
   G.welt = erstelleWelt(G);
+  G.wetter = erstelleWetter(G);
+  G.lava = erstelleLava(G);
   G.ui = erstelleUI(G);
   G.spieler = erstelleSpieler(G);
   G.dorf = erstelleDorf(G);
@@ -292,6 +296,9 @@ function schleife() {
       camera.lookAt(menueZiel);
       G.welt.update(dt, menueZiel);
     }
+    // Nach welt.update(), denn das Wetter färbt Himmel und Nebel ein
+    G.wetter.update(G.modus === 'pause' ? dt * 0.2 : dt, G.modus === 'menue' ? menueZiel : G.spieler.pos);
+    if (G.modus === 'spiel') G.lava.update(dt, G.spieler.pos);
     G.ui.update(dt);
   } catch (e) {
     console.error(e);

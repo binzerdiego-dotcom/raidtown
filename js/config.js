@@ -53,6 +53,15 @@ export const CONFIG = {
     stein: { rohstoff: 'stein', menge: 6, dauer: 1.2, text: 'Stein abbauen', radius: 1.0 },
     goldader: { rohstoff: 'gold', menge: 5, dauer: 1.5, text: 'Gold schürfen', radius: 1.0 },
     beerenbusch: { rohstoff: 'nahrung', menge: 7, dauer: 0.8, text: 'Beeren pflücken', radius: 0 },
+    // Die ferneren Gebiete geben mehr pro Stück
+    schneetanne: { rohstoff: 'holz', menge: 11, dauer: 1.2, text: 'Schneetanne fällen', radius: 0.5 },
+    eiskristall: { rohstoff: 'stein', menge: 11, dauer: 1.3, text: 'Eiskristall brechen', radius: 1.0 },
+    frostbeere: { rohstoff: 'nahrung', menge: 11, dauer: 0.9, text: 'Frostbeeren pflücken', radius: 0 },
+    kaktus: { rohstoff: 'nahrung', menge: 10, dauer: 1.0, text: 'Kaktusfeigen pflücken', radius: 0.55 },
+    sandstein: { rohstoff: 'stein', menge: 10, dauer: 1.2, text: 'Sandstein abbauen', radius: 1.1 },
+    aschebaum: { rohstoff: 'holz', menge: 12, dauer: 1.1, text: 'Verkohlten Baum fällen', radius: 0.45 },
+    obsidian: { rohstoff: 'stein', menge: 14, dauer: 1.4, text: 'Obsidian abbauen', radius: 1.0 },
+    glutbeere: { rohstoff: 'nahrung', menge: 13, dauer: 0.9, text: 'Glutbeeren pflücken', radius: 0 },
   },
 
   dorf: {
@@ -150,6 +159,11 @@ export const CONFIG = {
     boss: { name: 'Burgherr', leben: 200, schaden: 11, reichweite: 2.6, tempo: 4.6, pause: 1.7, flaeche: 2.6 },
     bandit: { name: 'Bandit', leben: 40, schaden: 6, reichweite: 1.9, tempo: 5.5, pause: 1.1 },
     banditBogen: { name: 'Wegelagerer', leben: 28, schaden: 5, reichweite: 14, tempo: 5.5, pause: 1.8, fernkampf: true },
+    // Tiere und Wesen der ferneren Gebiete, sie leben in den Gegnerlagern.
+    // angriffsKat, zielKat: welche Zeile und Spalte in kampf.bonus für sie gilt (schild = Panzer, Pfeile prallen ab)
+    frostwolf: { name: 'Frostwolf', leben: 32, schaden: 4, reichweite: 1.7, tempo: 8.2, pause: 0.9, radius: 0.6, angriffsKat: 'bandit', zielKat: 'bogen' },
+    skorpion: { name: 'Sandskorpion', leben: 60, schaden: 8, reichweite: 2.3, tempo: 4.0, pause: 1.7, radius: 0.8, angriffsKat: 'bandit', zielKat: 'schild' },
+    glutgolem: { name: 'Glutgolem', leben: 105, schaden: 10, reichweite: 2.6, tempo: 3.0, pause: 2.3, flaeche: 2.2, radius: 0.95, angriffsKat: 'boss', zielKat: 'schild' },
   },
 
   // Schadensmultiplikator: bonus[Angreifer][Ziel], fehlende Einträge = 1
@@ -203,6 +217,34 @@ export const CONFIG = {
     nebelZellen: 128,
     aufdeckRadius: 32,
     minikarteBereich: 170,
+  },
+
+  // Lavaseen: am Rand verbrennt sich der Spieler alle "pause" Sekunden
+  lava: { schaden: 9, pause: 0.7, hitze: 0.7 },
+
+  // Wetter der Gebiete. Es blendet zum Rand des Gebiets hin aus.
+  //  himmel, dunst     Farbe und Stärke, mit der Himmel und Nebel eingefärbt werden
+  //  sicht             Anteil der normalen Sichtweite bei voller Stärke
+  //  boeen             Schwankung der Stärke, dauer = Sekunden pro Welle
+  //  schichten         Teilchen: wind [x, y, z] in Einheiten pro Sekunde, streck > 1 = waagrechte Striche,
+  //                    gluehen = leuchtet auch nachts
+  wetter: {
+    teilchen: { niedrig: 300, mittel: 1000, hoch: 1900 },
+    schnee: {
+      himmel: 0xdce8f3, dunst: 0.8, sicht: 0.8, boeen: { stark: 0.55, dauer: 47 },
+      schichten: [{ anteil: 1, farbe: 0xffffff, groesse: 0.17, deckkraft: 0.95, wind: [1.6, -3.0, 0.7], wirbel: 0.9 }],
+    },
+    sand: {
+      himmel: 0xe8c48a, dunst: 0.75, sicht: 0.72, boeen: { stark: 0.8, dauer: 71 },
+      schichten: [{ anteil: 1, farbe: 0xf0cf98, groesse: 0.42, deckkraft: 0.6, wind: [13, -0.5, 5], wirbel: 0.6, streck: 5 }],
+    },
+    asche: {
+      himmel: 0x8a6258, dunst: 0.95, sicht: 0.78, boeen: { stark: 0.35, dauer: 59 },
+      schichten: [
+        { anteil: 0.6, farbe: 0x8a8280, groesse: 0.15, deckkraft: 0.8, wind: [0.9, -1.4, 0.5], wirbel: 1.1 },
+        { anteil: 0.3, farbe: 0xff9a3a, groesse: 0.13, deckkraft: 1, wind: [0.6, 1.9, 0.3], wirbel: 1.6, gluehen: true },
+      ],
+    },
   },
 
   tutorial: [

@@ -17,6 +17,10 @@ export const F = {
   weizen: 0xe8c95a, feld: 0x7a5a32, beere: 0xd02a4a, feuer: 0xff8a2a, feuerGelb: 0xffd24a,
   stoff: 0xe8e0cc, fenster: 0x3d5f80, spieler: 0x2f6fd6, spielerDunkel: 0x1f4a99,
   feind: 0xc0392b, feindDunkel: 0x7d241b, bandit: 0x6d5a3a, banditDunkel: 0x4a3c26,
+  // Schnee ist heller als reines Weiss, sonst wirkt er im weichen Licht grau
+  schnee: new THREE.Color(0xf2f7ff).multiplyScalar(1.3), schneeBlau: new THREE.Color(0xd6e6f5).multiplyScalar(1.25), eis: 0x8fd0ee, eisHell: 0xc8ecfa, eisDunkel: 0x4f9cc8,
+  sand: 0xdcae72, sandHell: 0xf0cd96, sandDunkel: 0xb07c48, kaktus: 0x5b9a4a, kaktusDunkel: 0x3f7a3a,
+  kohle: 0x2c2628, kohleHell: 0x4a4042, glut: 0xff6a1e, glutHell: 0xffb43a,
 };
 
 const geoCache = new Map();
@@ -588,6 +592,71 @@ const VEG = {
     mb.kegelR(0.09, 0.55, 0.15, 0.25, 0.1, 0x5aa83c, -0.25, 0, -0.2, 3);
     mb.kegelR(0.08, 0.6, -0.12, 0.28, -0.05, 0x82cc5a, 0.1, 0, -0.3, 3);
   },
+  duerrgras(mb) {
+    mb.kegelR(0.09, 0.75, 0, 0.32, 0, 0xc9a34e, 0.25, 0, 0.2, 3);
+    mb.kegelR(0.08, 0.6, 0.15, 0.26, 0.1, 0xb38c3e, -0.3, 0, -0.3, 3);
+    mb.kegelR(0.08, 0.65, -0.12, 0.28, -0.05, 0xddbd6a, 0.1, 0, -0.35, 3);
+  },
+  schneetanne(mb) {
+    mb.zyl(0.25, 1.3, 0, 0, 0, F.holzDunkel, 5);
+    // Unter jeder weissen Haube schaut ein dunkler Zweigrand hervor
+    for (const [r, h, y] of [[1.7, 2.3, 1.0], [1.3, 2.0, 2.3], [0.85, 1.7, 3.5]]) {
+      mb.kegel(r, h, 0, y, 0, 0x2f6257, 7);
+      mb.kegel(r * 0.86, h * 0.9, 0, y + h * 0.17, 0, y > 2 && y < 3 ? F.schneeBlau : F.schnee, 7, 0.2);
+    }
+  },
+  eiskristall(mb) {
+    mb.fels(0.7, 0, 0.12, 0, F.schneeBlau, 0.4);
+    mb.kegelR(0.42, 2.3, 0, 1.1, 0, F.eis, 0.08, 0.3, 0.1, 5);
+    mb.kegelR(0.3, 1.6, 0.5, 0.7, 0.2, F.eisHell, 0.2, 0, -0.45, 5);
+    mb.kegelR(0.28, 1.4, -0.45, 0.6, 0.25, F.eisDunkel, 0.3, 0, 0.5, 5);
+    mb.kegelR(0.24, 1.2, 0.05, 0.5, -0.5, F.eisHell, -0.55, 0, 0.05, 5);
+  },
+  frostbeere(mb) {
+    mb.kugel(0.7, 0, 0.5, 0, 0x4a7a72, 0.8);
+    mb.kugel(0.55, 0.1, 0.85, 0, F.schnee, 0.55);
+    for (const [bx, by, bz] of [[0.55, 0.6, 0.35], [-0.5, 0.6, 0.4], [0.05, 0.55, 0.72], [0.5, 0.45, -0.4], [-0.55, 0.5, -0.35]]) mb.kugel(0.13, bx, by, bz, 0x4a7af0);
+  },
+  kaktus(mb) {
+    mb.zyl(0.42, 2.7, 0, 0, 0, F.kaktus, 7, 0.85);
+    mb.kugel(0.37, 0, 2.7, 0, F.kaktus, 0.8);
+    for (const [seite, y, h] of [[1, 1.0, 1.1], [-1, 1.4, 0.8]]) {
+      mb.zylR(0.22, 0.8, seite * 0.65, y, 0, F.kaktusDunkel, 0, 0, Math.PI / 2, 6);
+      mb.zyl(0.23, h, seite * 1.0, y - 0.1, 0, F.kaktus, 6, 0.9);
+      mb.kugel(0.21, seite * 1.0, y - 0.1 + h, 0, F.kaktus, 0.8);
+      mb.kugel(0.13, seite * 1.0, y + 0.12 + h, 0.05, 0xe0446a);
+    }
+    mb.kugel(0.15, 0.12, 3.05, 0.05, 0xe0446a);
+    mb.kugel(0.13, -0.18, 2.95, 0.12, 0xf08a4a);
+  },
+  sandstein(mb) {
+    mb.zyl(1.15, 0.5, 0, 0, 0, F.sandDunkel, 7, 0.92);
+    mb.zyl(0.98, 0.45, 0.08, 0.5, 0.02, F.sand, 7, 0.95);
+    mb.zyl(1.02, 0.35, 0.1, 0.95, 0, F.sandHell, 7, 0.85);
+    mb.fels(0.42, 1.15, 0.2, 0.55, F.sand, 0.7, 0.8);
+  },
+  aschebaum(mb) {
+    mb.zyl(0.3, 2.6, 0, 0, 0, F.kohle, 6, 0.55);
+    mb.kegelR(0.14, 1.7, 0.5, 2.9, 0.1, F.kohleHell, 0.1, 0, -0.75, 5);
+    mb.kegelR(0.13, 1.5, -0.45, 2.7, -0.15, F.kohle, -0.2, 0, 0.8, 5);
+    mb.kegelR(0.13, 1.6, 0.02, 3.2, -0.1, F.kohleHell, -0.15, 0, 0.1, 5);
+    mb.kegelR(0.1, 1.0, 0.1, 2.2, 0.45, F.kohle, 0.95, 0, 0, 5);
+    // Glut in den Rissen
+    mb.box(0.1, 0.5, 0.06, 0.05, 0.5, 0.27, F.glut, 0.1);
+    mb.box(0.08, 0.35, 0.06, -0.12, 1.3, 0.22, F.glutHell, -0.2);
+  },
+  obsidian(mb) {
+    mb.fels(0.85, 0, 0.3, 0, 0x2a2430, 0.55);
+    mb.okta(0.75, 0.1, 0.95, 0, 0x3a3346, 0.4);
+    mb.okta(0.5, 0.75, 0.55, 0.25, 0x1f1a26, 1.0);
+    mb.okta(0.45, -0.65, 0.6, 0.2, 0x4b4260, 1.8);
+    mb.okta(0.36, -0.1, 0.55, -0.7, 0x2f2938, 0.9);
+  },
+  glutbeere(mb) {
+    mb.kugel(0.7, 0, 0.5, 0, 0x4b3a35, 0.8);
+    mb.kugel(0.48, 0.42, 0.45, 0.3, 0x5e463c, 0.8);
+    for (const [bx, by, bz] of [[0.5, 0.75, 0.45], [-0.4, 0.8, 0.45], [0.1, 1.05, 0.35], [0.6, 0.5, -0.3], [-0.55, 0.5, -0.35], [0, 0.7, -0.62]]) mb.kugel(0.13, bx, by, bz, F.glutHell);
+  },
 };
 
 const vegCache = new Map();
@@ -607,6 +676,118 @@ export function vegetationsModell(art) {
 // Liefert Geometrien für Körper, ein Bein und den rechten Arm (mit Waffe).
 // Beine und Arm haben ihren Drehpunkt oben (Hüfte bzw. Schulter).
 const figurCache = new Map();
+
+// Wesen der ferneren Gebiete. Vorderseite = +z. glieder: bewegliche Teile mit Drehpunkt "ort".
+// Taktgeber: t.beinL / t.beinR schwingen beim Laufen, t.arm.rotation.x geht beim Angriff von -0.2 bis etwa -2.
+const schlagWeite = (t) => Math.max(0, -t.arm.rotation.x - 0.3);
+const WESEN = {
+  frostwolf() {
+    const fell = 0xb9c9d8, hell = 0xeaf2f8, dunkel = 0x6f8398;
+    const k = new ModellBauer();
+    k.box(0.56, 0.56, 1.25, 0, 0.62, -0.05, fell);
+    k.box(0.66, 0.62, 0.55, 0, 0.66, 0.42, hell);
+    k.box(0.4, 0.14, 1.1, 0, 1.15, -0.1, dunkel);
+    k.boxR(0.18, 0.18, 0.75, 0, 1.05, -0.95, hell, -0.5);
+    for (let i = 0; i < 3; i++) k.kegelR(0.09, 0.38, 0, 1.38 - i * 0.05, 0.35 - i * 0.35, F.eis, -0.4, 0, 0, 4);
+    const kopf = new ModellBauer();
+    kopf.box(0.46, 0.42, 0.46, 0, -0.16, 0.12, hell);
+    kopf.box(0.26, 0.2, 0.36, 0, -0.14, 0.45, fell);
+    kopf.box(0.12, 0.09, 0.06, 0, -0.02, 0.63, F.dunkel);
+    for (const sx of [-1, 1]) {
+      kopf.kegel(0.11, 0.28, sx * 0.15, 0.24, 0.02, dunkel, 4);
+      kopf.box(0.09, 0.07, 0.03, sx * 0.13, 0.08, 0.35, 0x2f8fe0);
+      kopf.box(0.05, 0.1, 0.04, sx * 0.08, -0.2, 0.6, 0xffffff);
+    }
+    const bein = new ModellBauer();
+    bein.box(0.17, 0.66, 0.2, 0, -0.66, 0, fell);
+    bein.box(0.19, 0.12, 0.26, 0, -0.66, 0.04, dunkel);
+    const beinGeo = bein.fertig();
+    const lauf = (seite) => (m, t) => { m.rotation.x = seite > 0 ? t.beinL.rotation.x : t.beinR.rotation.x; };
+    return {
+      koerper: k.fertig(), hoehe: 1.5,
+      glieder: [
+        { geo: kopf.fertig(), ort: [0, 1.2, 0.66], schatten: true, bewege: (m, t, o) => { const w = schlagWeite(t); m.rotation.x = 0.1 + w * 0.22; m.position.z = o[2] + w * 0.22; } },
+        { geo: beinGeo, ort: [-0.2, 0.66, 0.45], bewege: lauf(1) },
+        { geo: beinGeo, ort: [0.2, 0.66, 0.45], bewege: lauf(-1) },
+        { geo: beinGeo, ort: [-0.2, 0.66, -0.5], bewege: lauf(-1) },
+        { geo: beinGeo, ort: [0.2, 0.66, -0.5], bewege: lauf(1) },
+      ],
+    };
+  },
+  skorpion() {
+    const panzer = 0xa8542a, hell = 0xd08a4a, dunkel = 0x6e3218;
+    const k = new ModellBauer();
+    k.kugel(0.72, 0, 0.55, -0.1, panzer, 0.55);
+    k.kugel(0.5, 0, 0.55, 0.6, hell, 0.55);
+    k.box(0.95, 0.1, 0.16, 0, 0.88, -0.05, dunkel);
+    k.box(0.8, 0.1, 0.14, 0, 0.84, -0.4, dunkel);
+    for (const sx of [-1, 1]) k.box(0.1, 0.12, 0.08, sx * 0.17, 0.72, 0.98, F.dunkel);
+    const beine = (seite) => {
+      const mb = new ModellBauer();
+      for (let i = 0; i < 3; i++) {
+        const z = 0.35 - i * 0.42;
+        mb.boxR(0.65, 0.1, 0.1, seite * 0.32, 0.08, z, dunkel, 0, 0, seite * 0.45);
+        mb.boxR(0.1, 0.62, 0.1, seite * 0.68, -0.08, z, dunkel, 0, 0, seite * 0.25);
+      }
+      return mb.fertig();
+    };
+    const schere = (seite) => {
+      const mb = new ModellBauer();
+      mb.boxR(0.16, 0.16, 0.65, seite * 0.1, 0, 0.25, panzer, 0, seite * 0.35);
+      mb.kugel(0.27, seite * 0.2, 0, 0.68, hell, 0.7);
+      mb.kegelR(0.1, 0.45, seite * 0.32, 0, 1.0, dunkel, Math.PI / 2, 0, 0, 4);
+      mb.kegelR(0.1, 0.45, seite * 0.08, 0, 1.0, dunkel, Math.PI / 2, 0, 0, 4);
+      return mb.fertig();
+    };
+    const schwanz = new ModellBauer();
+    for (const [y, z, r] of [[0.1, -0.2, 0.27], [0.45, -0.45, 0.25], [0.88, -0.52, 0.23], [1.28, -0.38, 0.21], [1.55, -0.08, 0.2]]) schwanz.kugel(r, 0, y, z, y > 1 ? hell : panzer);
+    schwanz.kegelR(0.13, 0.5, 0, 1.52, 0.28, F.dunkel, Math.PI / 2 + 0.4, 0, 0, 5);
+    return {
+      koerper: k.fertig(), hoehe: 1.8,
+      glieder: [
+        { geo: schwanz.fertig(), ort: [0, 0.65, -0.55], schatten: true, bewege: (m, t) => { m.rotation.x = -0.12 + schlagWeite(t) * 0.55; } },
+        { geo: beine(-1), ort: [-0.4, 0.4, 0], bewege: (m, t) => { m.rotation.y = t.beinL.rotation.x * 0.35; } },
+        { geo: beine(1), ort: [0.4, 0.4, 0], bewege: (m, t) => { m.rotation.y = t.beinL.rotation.x * 0.35; } },
+        { geo: schere(-1), ort: [-0.42, 0.5, 0.65], schatten: true, bewege: (m, t) => { m.rotation.y = 0.12 + schlagWeite(t) * 0.15; } },
+        { geo: schere(1), ort: [0.42, 0.5, 0.65], schatten: true, bewege: (m, t) => { m.rotation.y = -0.12 - schlagWeite(t) * 0.15; } },
+      ],
+    };
+  },
+  glutgolem() {
+    const stein = 0x3d363a, hell = 0x5a5055;
+    const k = new ModellBauer();
+    k.fels(0.95, 0, 1.75, 0, stein, 0.85);
+    k.fels(0.62, 0, 1.05, 0, hell, 0.7, 0.6);
+    k.box(0.62, 0.5, 0.55, 0, 2.35, 0.18, hell);
+    for (const sx of [-1, 1]) k.box(0.15, 0.1, 0.05, sx * 0.15, 2.58, 0.46, F.glutHell);
+    k.box(0.32, 0.07, 0.05, 0, 2.43, 0.46, F.glut);
+    // Glühender Kern und Risse
+    k.okta(0.3, 0, 1.65, 0.75, F.glutHell);
+    k.boxR(0.09, 0.6, 0.07, 0.42, 1.8, 0.7, F.glut, 0, 0.4, 0.5);
+    k.boxR(0.09, 0.55, 0.07, -0.42, 1.7, 0.72, F.glut, 0, -0.4, -0.6);
+    k.fels(0.3, -0.7, 2.45, -0.1, stein, 0.9, 1);
+    k.fels(0.34, 0.72, 2.42, -0.1, stein, 0.9, 2);
+    const arm = new ModellBauer();
+    arm.box(0.38, 0.75, 0.4, 0, -0.75, 0, hell);
+    arm.box(0.42, 0.08, 0.44, 0, -0.8, 0, F.glut);
+    arm.fels(0.42, 0, -1.15, 0.05, stein, 1.0, 0.5);
+    const armGeo = arm.fertig();
+    const bein = new ModellBauer();
+    bein.box(0.42, 0.8, 0.46, 0, -0.85, 0, stein);
+    bein.box(0.52, 0.22, 0.62, 0, -0.88, 0.06, hell);
+    const beinGeo = bein.fertig();
+    return {
+      koerper: k.fertig(), hoehe: 2.7,
+      glieder: [
+        { geo: beinGeo, ort: [-0.34, 0.88, 0], bewege: (m, t) => { m.rotation.x = t.beinL.rotation.x * 0.7; } },
+        { geo: beinGeo, ort: [0.34, 0.88, 0], bewege: (m, t) => { m.rotation.x = t.beinR.rotation.x * 0.7; } },
+        // Schlägt mit beiden Fäusten zugleich
+        { geo: armGeo, ort: [-1.0, 2.1, 0], schatten: true, bewege: (m, t) => { m.rotation.x = t.beinR.rotation.x * 0.4 - schlagWeite(t) * 1.15; } },
+        { geo: armGeo, ort: [1.0, 2.1, 0], schatten: true, bewege: (m, t) => { m.rotation.x = t.beinL.rotation.x * 0.4 - schlagWeite(t) * 1.15; } },
+      ],
+    };
+  },
+};
 export function figurModell(typ, team) {
   const key = `${typ}_${team}`;
   let erg = figurCache.get(key);
@@ -630,6 +811,12 @@ export function figurModell(typ, team) {
     mb.box(0.62, 0.62, 0.5, 0, 0.94, 2.3, F.eisen);
     mb.box(0.03, 0.8, 0.03, 0, 1.4, -0.2, F.dunkel);
     erg = { koerper: mb.fertig(), bein: null, arm: null, hoehe: 3.1 };
+    figurCache.set(key, erg);
+    return erg;
+  }
+
+  if (WESEN[typ]) {
+    erg = WESEN[typ]();
     figurCache.set(key, erg);
     return erg;
   }
@@ -708,7 +895,23 @@ export function erstelleFigur(typ, team) {
   koerper.castShadow = true;
   gruppe.add(koerper);
   const teile = { gruppe, koerper, beinL: null, beinR: null, arm: null, hoehe: m.hoehe };
-  if (m.bein) {
+  if (m.glieder) {
+    // Wesen mit eigenem Körperbau: beinL, beinR und arm sind nur unsichtbare Taktgeber für die Animation,
+    // nachziehen() überträgt ihre Drehung auf die echten Beine, Schwänze und Köpfe.
+    teile.beinL = new THREE.Object3D();
+    teile.beinR = new THREE.Object3D();
+    teile.arm = new THREE.Object3D();
+    const glieder = m.glieder.map((d) => {
+      const mesh = new THREE.Mesh(d.geo, MAT.vertex);
+      mesh.position.set(...d.ort);
+      mesh.castShadow = !!d.schatten;
+      gruppe.add(mesh);
+      return { mesh, d };
+    });
+    teile.nachziehen = () => {
+      for (const { mesh, d } of glieder) d.bewege(mesh, teile, d.ort);
+    };
+  } else if (m.bein) {
     teile.beinL = new THREE.Mesh(m.bein, MAT.vertex);
     teile.beinL.position.set(-0.15, 0.85, 0);
     teile.beinR = new THREE.Mesh(m.bein, MAT.vertex);
@@ -723,18 +926,19 @@ export function erstelleFigur(typ, team) {
 
 // ---------------------------------------------------------------- Burg
 
-// Lokale Koordinaten, Tor auf der +z-Seite
-export function burgModell(stufe, hs) {
+// Lokale Koordinaten, Tor auf der +z-Seite. farben: optional aus "burgFarben" des Gebiets
+export function burgModell(stufe, hs, farben = {}) {
   const H = 5 + stufe * 0.5;
   const T = 1.6;
   const G = 5;
   const turmH = H + 2.5;
-  const stein = [0x9e9890, 0x948e86, 0x8a847c, 0x7f7a73, 0x716c66][stufe - 1];
-  const steinD = 0x5f5a55;
-  const dach = [0xb04a3a, 0xa0402f, 0x8e3a2a, 0x6a2a4a, 0x3a2a5a][stufe - 1];
+  const stein = farben.stein ?? [0x9e9890, 0x948e86, 0x8a847c, 0x7f7a73, 0x716c66][stufe - 1];
+  const steinD = farben.steinDunkel ?? 0x5f5a55;
+  const steinH = farben.bergfried ?? 0xb0aaa2;
+  const dach = farben.dach ?? [0xb04a3a, 0xa0402f, 0x8e3a2a, 0x6a2a4a, 0x3a2a5a][stufe - 1];
 
   const mb = new ModellBauer();
-  mb.box(2 * hs - 1, 0.08, 2 * hs - 1, 0, 0, 0, 0xa89070);
+  mb.box(2 * hs - 1, 0.08, 2 * hs - 1, 0, 0, 0, farben.hof ?? 0xa89070);
   mb.box(2 * hs, H, T, 0, 0, -hs, stein);
   mb.box(T, H, 2 * hs, -hs, 0, 0, stein);
   mb.box(T, H, 2 * hs, hs, 0, 0, stein);
@@ -774,24 +978,38 @@ export function burgModell(stufe, hs) {
   // Bergfried
   const kz = -hs + 6;
   const kh = 7 + stufe;
-  mb.box(8, kh, 7, 0, 0, kz, 0xb0aaa2);
+  mb.box(8, kh, 7, 0, 0, kz, steinH);
   mb.box(8.3, 0.5, 7.3, 0, kh, kz, steinD);
-  for (let i = 0; i < 4; i++) mb.box(0.8, 0.7, 7.3, -3.6 + i * 2.4, kh + 0.5, kz, 0xb0aaa2);
+  for (let i = 0; i < 4; i++) mb.box(0.8, 0.7, 7.3, -3.6 + i * 2.4, kh + 0.5, kz, steinH);
   mb.box(1.8, 2.6, 0.1, 0, 0, kz + 3.52, 0x3a2a1a);
   for (const fx of [-2.4, 2.4]) for (const fy of [2.6, kh - 2.5]) mb.box(0.5, 0.9, 0.1, fx, fy, kz + 3.52, 0x2a2420);
   if (stufe >= 3) {
     for (const sx of [-1, 1]) {
-      mb.zyl(1.1, kh + 3, sx * 4, 0, kz + 3.4, 0xb0aaa2, 8);
+      mb.zyl(1.1, kh + 3, sx * 4, 0, kz + 3.4, steinH, 8);
       mb.kegel(1.4, 2.2, sx * 4, kh + 3, kz + 3.4, dach, 8);
     }
   }
-  if (stufe >= 5) mb.pyr(5.5, 3, 0, kh + 0.5, kz, 0x3a2a5a);
+  if (stufe >= 5) mb.pyr(5.5, 3, 0, kh + 0.5, kz, farben.dach ?? 0x3a2a5a);
   // Fahnenmast
   mb.zyl(0.1, 4.5, 2.8, kh + 0.5, kz - 2.5, F.holzDunkel, 5);
   // Fackeln
   for (const sx of [-1, 1]) {
     mb.box(0.12, 0.8, 0.12, sx * 3.6, 2.2, hs + 1.0, F.holzDunkel);
     mb.box(0.25, 0.3, 0.25, sx * 3.6, 3.0, hs + 1.0, F.feuer);
+  }
+  if (farben.schnee) {
+    // Schnee auf Mauern, Türmen und Dächern
+    const w = F.schnee;
+    mb.box(2 * hs, 0.16, T + 0.25, 0, H, -hs, w);
+    for (const sx of [-1, 1]) {
+      mb.box(T + 0.25, 0.16, 2 * hs, sx * hs, H, 0, w);
+      mb.box(seg, 0.16, T + 0.25, sx * (G / 2 + seg / 2), H, hs, w);
+      for (const sz of [-1, 1]) mb.zyl(2.6, 0.14, sx * hs, turmH + 0.7, sz * hs, w, 8);
+      mb.kegel(1.35, 1.36, sx * (G / 2 + 1.3), H + 2.12, hs + 0.2, w, 8);
+      if (stufe >= 3) mb.kegel(1.0, 1.6, sx * 4, kh + 3.68, kz + 3.4, w, 8);
+    }
+    mb.box(8.1, 0.16, 7.1, 0, kh + 0.5, kz, w);
+    if (stufe >= 5) mb.pyr(4.1, 2.25, 0, kh + 1.32, kz, w);
   }
   const mauern = mb.fertig();
 
@@ -844,6 +1062,60 @@ export function lagerModell() {
   mb.box(0.8, 0.12, 0.12, -3.6, 2.1, 1.4, F.holzDunkel);
   mb.box(0.6, 0.6, 0.05, -3.4, 1.4, 1.4, 0x5a1a1a);
   return mb.fertig();
+}
+
+// Grosse Wahrzeichen der Gebiete. kreise: Hindernisse [x, z, Radius] um die Mitte, freiraum: ohne Pflanzen
+const WAHRZEICHEN = {
+  // Ring aus riesigen Eiszacken mit Öffnung nach vorn
+  eisring(mb, kreise) {
+    mb.zyl(6.2, 0.3, 0, -0.15, 0, F.eisHell, 12, 0.95);
+    mb.zyl(1.6, 0.3, 0, 0.1, 0, F.schnee, 8, 0.9);
+    const n = 9;
+    for (let i = 1; i < n; i++) {
+      const a = (i / n) * Math.PI * 2, x = Math.sin(a) * 7, z = Math.cos(a) * 7;
+      const h = 6.5 + 3.5 * Math.abs(Math.cos(a / 2 + Math.PI / 2)) + (i % 2) * 1.6;
+      mb.mitBasis(x, 0, z, a, () => {
+        mb.kegelR(1.25, h, 0, h / 2 - 0.4, -0.5, i % 2 ? F.eis : F.eisDunkel, -0.16, 0.4, 0, 5);
+        mb.kegelR(0.7, h * 0.55, 1.0, h * 0.26 - 0.3, 0.1, F.eisHell, 0.1, 0, -0.28, 5);
+        mb.kegelR(0.6, h * 0.42, -0.95, h * 0.2 - 0.3, 0.2, F.eisHell, 0.12, 0, 0.32, 5);
+      });
+      kreise.push([x, z, 1.5]);
+    }
+  },
+  // Zerbrochene Säulen um einen Obelisken
+  saeulenruine(mb, kreise) {
+    mb.zyl(8.2, 0.5, 0, -0.35, 0, F.sandDunkel, 10, 0.97);
+    mb.zyl(6.2, 0.35, 0, 0.1, 0, F.sand, 10, 0.97);
+    const n = 8;
+    for (let i = 0; i < n; i++) {
+      const a = ((i + 0.5) / n) * Math.PI * 2, x = Math.sin(a) * 6.8, z = Math.cos(a) * 6.8;
+      const h = [5.2, 2.1, 5.2, 5.2, 1.3, 3.6, 5.2, 2.8][i];
+      mb.box(1.5, 0.45, 1.5, x, 0, z, F.sandDunkel, a);
+      for (let k = 0; k * 1.3 < h; k++) {
+        const t = Math.min(1.3, h - k * 1.3);
+        mb.zyl(0.52, t - 0.05, x, 0.45 + k * 1.3, z, k % 2 ? F.sandHell : F.sand, 8);
+      }
+      if (h > 5) mb.box(1.5, 0.4, 1.5, x, 0.45 + h, z, F.sandHell, a);
+      kreise.push([x, z, 0.95]);
+    }
+    // Querbalken über zwei ganzen Säulen
+    const m = (3 / n) * Math.PI * 2;
+    mb.box(6.4, 0.7, 1.1, Math.sin(m) * 6.3, 6.05, Math.cos(m) * 6.3, F.sand, m);
+    // Umgestürzte Säule
+    mb.zylR(0.5, 3.6, -3.6, 0.8, 1.2, F.sandHell, Math.PI / 2, 0.8, 0, 8);
+    kreise.push([-3.6, 1.2, 1.1]);
+    // Obelisk hinter der Mitte
+    mb.box(2.4, 0.6, 2.4, 0, 0.4, -3.2, F.sandDunkel);
+    mb.zyl(0.95, 7.2, 0, 1.0, -3.2, F.sandHell, 4, 0.62);
+    mb.kegel(0.62, 0.95, 0, 8.2, -3.2, F.gold, 4);
+    for (let i = 0; i < 3; i++) mb.box(0.36, 0.4, 0.1, 0, 2.4 + i * 1.5, -3.2 + 0.62 - i * 0.05, 0x2f8f8a);
+    kreise.push([0, -3.2, 1.5]);
+  },
+};
+export function wahrzeichenModell(art) {
+  const mb = new ModellBauer(), kreise = [];
+  WAHRZEICHEN[art](mb, kreise);
+  return { geo: mb.fertig(), kreise, freiraum: 11 };
 }
 
 export function pfeilModell() {

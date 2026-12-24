@@ -250,6 +250,7 @@ export function erstelleSpieler(G) {
   const kameraRichtung = new THREE.Vector3();
   const kameraStrahl = new THREE.Raycaster();
   let aktAbstand = cfg.kameraAbstand;
+  let kameraHub = 0;
   const vorwaerts = new THREE.Vector3();
   const rechts = new THREE.Vector3();
   const richtung = new THREE.Vector3();
@@ -381,6 +382,16 @@ export function erstelleSpieler(G) {
     }
     aktAbstand = soll < aktAbstand ? soll : lerp(aktAbstand, soll, Math.min(1, dt * 3));
     cam.position.copy(kameraZiel).addScaledVector(kameraRichtung, aktAbstand);
+    // Liegt ein Hügel zwischen Kamera und Figur, steigt die Kamera so weit, dass sie darüber schaut
+    // (Sichtlinie bis zu den Knien, nicht nur bis zum Kopf)
+    const knie = kameraZiel.y - 1.2;
+    let hub = 0;
+    for (let d = 1; d < aktAbstand; d += 1) {
+      const gelaende = G.welt.hoehe(kameraZiel.x + kameraRichtung.x * d, kameraZiel.z + kameraRichtung.z * d) + 0.1;
+      hub = Math.max(hub, knie + ((gelaende - knie) * aktAbstand) / d - cam.position.y);
+    }
+    kameraHub = lerp(kameraHub, Math.min(hub, aktAbstand), Math.min(1, dt * (hub > kameraHub ? 10 : 3)));
+    cam.position.y += kameraHub;
     const bodenCam = Math.max(G.welt.hoehe(cam.position.x, cam.position.z), 0) + 0.7;
     if (cam.position.y < bodenCam) cam.position.y = bodenCam;
     cam.lookAt(kameraZiel);

@@ -4,6 +4,7 @@ import { CONFIG } from './config.js';
 import { REGIONS, DORF, alleBurgen } from './regions.js';
 import { MAT, vegetationsModell, ModellBauer } from './modelle.js';
 import { fbm, hashString, hash2, mulberry32, smoothstep, lerp, clamp } from './hilfe.js';
+import { wahrzeichenModell } from './modelle.js';
 
 const W = CONFIG.welt.halbeGroesse;
 const S = CONFIG.welt.rasterSchritt;
@@ -26,7 +27,26 @@ export function erstelleWelt(G) {
     const g = REGIONS[i].gelaende;
     let n = fbm(x * g.skala, z * g.skala, 4, regionSeeds[i]);
     n = Math.pow(n, g.form);
-    return g.basis + n * g.hoehe;
+    let h = g.basis + n * g.hoehe;
+    if (g.duenen) {
+      // Lange, leicht geschwungene Kämme quer zum Wind
+      const lage = (x * 0.42 + z * 0.91) / g.duenen.laenge + fbm(x * 0.012, z * 0.012, 2, regionSeeds[i] + 3) * 2.4;
+      h += g.duenen.hoehe * (1 - Math.abs(Math.sin(lage * Math.PI))) ** 1.5 * (0.35 + n);
+    }
+    return h;
+  }
+
+  // Vulkankegel mit Krater, kommt auf das übrige Gelände obendrauf
+  const vulkane = REGIONS.map((r) => r.gelaende.vulkan).filter(Boolean);
+  function kegelHoehe(x, z) {
+    let h = 0;
+    for (const v of vulkane) {
+      const d = Math.hypot(x - v.x, z - v.z);
+      if (d >= v.radius) continue;
+      if (d >= v.krater) h += v.hoehe * ((v.radius - d) / (v.radius - v.krater)) ** 1.45;
+      else h += v.hoehe - v.tiefe * (1 - smoothstep(v.krater * 0.5, v.krater, d));
+    }
+    return h;
   }
 
   function landHoehe(x, z) {
@@ -46,7 +66,7 @@ export function erstelleWelt(G) {
       sh += w * regionHoehe(i, x, z);
     }
     const hl = sh / Math.max(sw, 1e-4);
-    return -7 + maske * (7 + hl);
+    return -7 + maske * (7 + hl + kegelHoehe(x, z));
   }
 
   // Gewicht je Gebiet für Farben und Zuordnung
@@ -69,17 +89,25 @@ export function erstelleWelt(G) {
 
   // ------------------------------------------------------------ Orte: Burgen, Lager, Truhen
   const burgen = alleBurgen();
-  const orte = { burgen, lager: [], truhen: [] };
+  const orte = { burgen, lager: [], truhen: [], lava: [], wahrzeichen: [] };
+  for (const r of REGIONS) {
+    for (const l of r.lava || []) orte.lava.push({ ...l, region: r.id });
+    for (const w of r.wahrzeichen || []) orte.wahrzeichen.push({ ...w, region: r.id, modell: wahrzeichenModell(w.art) });
+  }
 
   function ortFrei(x, z, abstand) {
     if (Math.hypot(x, z) < 105) return false;
     for (const b of burgen) if (Math.hypot(x - b.x, z - b.z) < burgHalbe(b.stufe) + 25) return false;
     for (const l of orte.lager) if (Math.hypot(x - l.x, z - l.z) < abstand) return false;
     for (const t of orte.truhen) if (Math.hypot(x - t.x, z - t.z) < abstand) return false;
+    for (const l of orte.lava) if (Math.hypot(x - l.x, z - l.z) < l.radius + 20) return false;
+    for (const v of vulkane) if (Math.hypot(x - v.x, z - v.z) < v.radius * 0.9) return false;
+    for (const w of orte.wahrzeichen) if (Math.hypot(x - w.x, z - w.z) < 24) return false;
     return true;
   }
 
   for (const r of REGIONS) {
+    for (const t of r.schaetze || []) orte.truhen.push({ id: t.id, x: t.x, z: t.z, region: r.id, schwierigkeit: t.wert });
     const rngL = mulberry32(hashString(r.id + '_lager'));
     for (let i = 0; i < r.gegner.lager; i++) {
       for (let v = 0; v < 300; v++) {
@@ -120,6 +148,23 @@ export function erstelleWelt(G) {
     l.hoehe = Math.max(1.8, landHoehe(l.x, l.z));
     flach.push({ x: l.x, z: l.z, r1: 7, r2: 13, h: l.hoehe });
   }
+  for (const w of orte.wahrzeichen) {
+    w.hoehe = Math.max(2, landHoehe(w.x, w.z));
+    flach.push({ x: w.x, z: w.z, r1: w.modell.freiraum, r2: w.modell.freiraum + 9, h: w.hoehe });
+  }
+  // Kleiner ebener Platz für besondere Truhen, zum Beispiel am Kraterrand
+  for (const r of REGIONS) for (const t of r.schaetze || []) flach.push({ x: t.x, z: t.z, r1: 2.5, r2: 6, h: landHoehe(t.x, t.z) });
+  // Lavabecken: erst die Umgebung ebnen, dann eine Mulde. Im Krater formt schon der Kegel das Becken.
+  for (const l of orte.lava) {
+    const boden = Math.max(2.2, landHoehe(l.x, l.z));
+    if (l.krater) {
+      l.hoehe = boden + 1.8;
+    } else {
+      l.hoehe = boden - 0.55;
+      flach.push({ x: l.x, z: l.z, r1: l.radius + 5, r2: l.radius + 14, h: boden });
+      flach.push({ x: l.x, z: l.z, r1: l.radius * 0.8, r2: l.radius + 5, h: boden - 1.8 });
+    }
+  }
 
   function rohHoehe(x, z) {
     let h = landHoehe(x, z);
@@ -149,6 +194,20 @@ export function erstelleWelt(G) {
     return h11 + (h01 - h11) * (1 - fx) + (h10 - h11) * (1 - fz);
   }
 
+  // Ufer der Lavaseen: rand = so weit reicht die Lava im Mittel, flaeche = Grösse der Oberfläche (etwas darüber)
+  for (const l of orte.lava) {
+    let summe = 0, weit = 0;
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      let d = 1;
+      while (d < l.radius + 14 && hoehe(l.x + Math.cos(a) * d, l.z + Math.sin(a) * d) < l.hoehe) d += 0.25;
+      summe += d;
+      weit = Math.max(weit, d);
+    }
+    l.rand = summe / 24;
+    l.flaeche = weit + 0.6;
+  }
+
   function steigung(x, z) {
     const d = 1.2;
     return Math.max(
@@ -159,13 +218,24 @@ export function erstelleWelt(G) {
 
   // ------------------------------------------------------------ Farben
   const gebietFarben = [DORF, ...REGIONS].map((r) => ({
-    boden: new THREE.Color(r.farben.boden),
-    boden2: new THREE.Color(r.farben.boden2),
+    boden: new THREE.Color(r.farben.boden).multiplyScalar(r.farben.helligkeit ?? 1),
+    boden2: new THREE.Color(r.farben.boden2).multiplyScalar(r.farben.helligkeit ?? 1),
     fels: new THREE.Color(r.farben.fels),
+    kueste: new THREE.Color(r.farben.kueste ?? 0xe6d49c),
+    gipfel: new THREE.Color(r.farben.gipfel ?? 0x8d8d8a),
+    schnee: new THREE.Color(r.farben.schnee ?? 0xf4f6f8),
   }));
-  const SAND = new THREE.Color(0xe6d49c), SAND_NASS = new THREE.Color(0xb9a777);
-  const FELS_HOCH = new THREE.Color(0x8d8d8a), SCHNEE = new THREE.Color(0xf4f6f8);
+  const SAND_NASS = new THREE.Color(0xb9a777);
   const tmpC = new THREE.Color(), tmpC2 = new THREE.Color();
+  // Mischt eine Farbe aller Gebiete nach ihrem Gewicht am Ort
+  function mische(feld, w, summe, out) {
+    let r = 0, g = 0, b = 0;
+    for (let k = 0; k < w.length; k++) {
+      const f = gebietFarben[k][feld];
+      r += f.r * w[k]; g += f.g * w[k]; b += f.b * w[k];
+    }
+    return out.setRGB(r / summe, g / summe, b / summe);
+  }
 
   const vFarben = new Float32Array(V * V * 3);
   const vFels = new Float32Array(V * V * 3);
@@ -187,10 +257,12 @@ export function erstelleWelt(G) {
       sw = Math.max(sw, 1e-5);
       tmpC.setRGB(r / sw, g / sw, b / sw);
       if (h < -1.2) tmpC.copy(SAND_NASS);
-      else if (h < 0.7) tmpC.copy(SAND);
-      else if (h < 1.5) tmpC.lerp(SAND, 1 - (h - 0.7) / 0.8);
-      if (h > 28) tmpC.lerp(FELS_HOCH, smoothstep(28, 34, h));
-      if (h > 38) tmpC.lerp(SCHNEE, smoothstep(38, 42, h));
+      else if (h < 0.7) mische('kueste', w, sw, tmpC);
+      else if (h < 1.5) tmpC.lerp(mische('kueste', w, sw, tmpC2), 1 - (h - 0.7) / 0.8);
+      if (h > 28) tmpC.lerp(mische('gipfel', w, sw, tmpC2), smoothstep(28, 34, h));
+      if (h > 38) tmpC.lerp(mische('schnee', w, sw, tmpC2), smoothstep(38, 42, h));
+      // Unter der Lava glüht der Boden, damit die Seen auch auf der Karte zu sehen sind
+      for (const l of orte.lava) if (Math.hypot(x - l.x, z - l.z) < l.rand - 2.8) tmpC.set(0xe8480c);
       const o = (j * V + i) * 3;
       vFarben[o] = tmpC.r; vFarben[o + 1] = tmpC.g; vFarben[o + 2] = tmpC.b;
       vFels[o] = fr / sw; vFels[o + 1] = fg / sw; vFels[o + 2] = fb / sw;
@@ -203,6 +275,7 @@ export function erstelleWelt(G) {
   const chunks = [];
   const bodenMat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
+  const tmpC3 = new THREE.Color();
   const e1 = new THREE.Vector3(), e2 = new THREE.Vector3();
 
   for (let cj = 0; cj < chunkAnz; cj++) {
@@ -231,7 +304,10 @@ export function erstelleWelt(G) {
         const hm = hs / 3;
         if (hm > 1.4 && ny < 0.82) {
           tmpC2.setRGB(fr / 3, fg / 3, fb / 3);
-          if (hm > 38) tmpC2.lerp(SCHNEE, 0.3);
+          if (hm > 38) {
+            const w = gewichte(a.x, a.z);
+            tmpC2.lerp(mische('schnee', w, w.reduce((x, y) => x + y, 1e-5), tmpC3), 0.3);
+          }
           tmpC.lerp(tmpC2, smoothstep(0.82, 0.62, ny));
         }
         const jit = 0.93 + hash2(i0 * 3 + i2, j0 * 7 + j1, 99) * 0.12;
@@ -369,18 +445,33 @@ export function erstelleWelt(G) {
     for (const bg of burgen) if (Math.hypot(x - bg.x, z - bg.z) < burgHalbe(bg.stufe) * 1.45 + 6) return true;
     for (const l of orte.lager) if (Math.hypot(x - l.x, z - l.z) < 10) return true;
     for (const t of orte.truhen) if (Math.hypot(x - t.x, z - t.z) < 3) return true;
+    for (const l of orte.lava) if (Math.hypot(x - l.x, z - l.z) < l.flaeche + 2) return true;
+    for (const w of orte.wahrzeichen) if (Math.hypot(x - w.x, z - w.z) < w.modell.freiraum) return true;
     return false;
   }
 
+  // Alles, was man nicht sammeln kann, ist reine Deko ohne Kollision
+  const istDeko = (art) => !CONFIG.sammeln[art];
+
   function platziere(art, x, z, rng) {
     const y = hoehe(x, z);
-    const s = art === 'gras' ? 0.7 + rng() * 0.8 : 0.75 + rng() * 0.55;
+    const s = istDeko(art) ? 0.7 + rng() * 0.8 : 0.75 + rng() * 0.55;
     const rot = rng() * Math.PI * 2;
     const zl = zelleVon(x, z);
     (zl.gruppen[art] ||= []).push({ x, y, z, s, rot, hell: 0.85 + rng() * 0.3 });
   }
 
-  const steilGrenze = { laubbaum: 0.75, tanne: 0.9, palme: 0.6, stein: 1.3, goldader: 1.4, beerenbusch: 0.7, gras: 0.6 };
+  const steilGrenze = {
+    laubbaum: 0.75, tanne: 0.9, palme: 0.6, stein: 1.3, goldader: 1.4, beerenbusch: 0.7, gras: 0.6,
+    schneetanne: 0.9, eiskristall: 1.2, frostbeere: 0.7, kaktus: 0.7, sandstein: 1.1, duerrgras: 0.7,
+    aschebaum: 0.9, obsidian: 1.3, glutbeere: 0.7,
+  };
+  // Hohe Gewächse: [Höhe der Krone, Radius der Krone]. Sie werfen Schatten, sind weit sichtbar
+  // und werden ausgeblendet, wenn sie zwischen Kamera und Figur stehen.
+  const KRONE = {
+    laubbaum: [3.2, 2.0], tanne: [2.7, 2.0], palme: [4.2, 2.2],
+    schneetanne: [2.7, 2.0], kaktus: [1.7, 1.0], aschebaum: [2.6, 1.0],
+  };
 
   for (const r of REGIONS) {
     for (const res of r.ressourcen) {
@@ -393,7 +484,7 @@ export function erstelleWelt(G) {
         if (h < res.hoehe[0] || h > res.hoehe[1]) continue;
         if (dominantesGebiet(x, z) !== r) continue;
         if (Math.hypot(x, z) < 60 || sperrbereich(x, z)) continue;
-        if (steigung(x, z) > steilGrenze[res.art]) continue;
+        if (steigung(x, z) > (steilGrenze[res.art] ?? 0.8)) continue;
         platziere(res.art, x, z, rng);
         gesetzt++;
       }
@@ -420,8 +511,8 @@ export function erstelleWelt(G) {
     for (const art of Object.keys(zl.gruppen)) {
       const liste = zl.gruppen[art];
       const mesh = new THREE.InstancedMesh(vegetationsModell(art), MAT.vertex, liste.length);
-      const istBaum = art === 'laubbaum' || art === 'tanne' || art === 'palme';
-      mesh.castShadow = istBaum || art === 'stein' || art === 'goldader';
+      const istBaum = !!KRONE[art];
+      mesh.castShadow = istBaum || (!istDeko(art) && CONFIG.sammeln[art].radius > 0);
       mesh.receiveShadow = !istBaum;
       liste.forEach((d, idx) => {
         _q.setFromAxisAngle(ACHSE_Y, d.rot);
@@ -431,7 +522,7 @@ export function erstelleWelt(G) {
         mesh.setMatrixAt(idx, _m);
         _farbe.setScalar(d.hell);
         mesh.setColorAt(idx, _farbe);
-        if (art !== 'gras') {
+        if (!istDeko(art)) {
           const cfg = CONFIG.sammeln[art];
           const k = { art, x: d.x, y: d.y, z: d.z, s: d.s, rot: d.rot, mesh, index: idx, aktiv: true, respawnUm: 0, radius: cfg.radius * d.s, matrix: _m.clone() };
           knoten.push(k);
@@ -446,9 +537,26 @@ export function erstelleWelt(G) {
       mesh.computeBoundingSphere();
       scene.add(mesh);
       zl.meshes[art] = mesh;
-      if (art === 'gras') grasMeshes.push({ mesh, gesamt: liste.length });
+      if (istDeko(art)) grasMeshes.push({ mesh, gesamt: liste.length });
     }
   }
+
+  // ------------------------------------------------------------ Wahrzeichen
+  const hindernisse = []; // feste Kreise, die alle aufhalten: Wahrzeichen und Lava
+  for (const w of orte.wahrzeichen) {
+    const mesh = new THREE.Mesh(w.modell.geo, MAT.vertex);
+    mesh.position.set(w.x, w.hoehe, w.z);
+    // Die offene Seite zeigt zum Dorf, von dort kommt der Spieler
+    const ry = Math.atan2(-w.x, -w.z);
+    mesh.rotation.y = ry;
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    scene.add(mesh);
+    w.mesh = mesh;
+    const cs = Math.cos(ry), sn = Math.sin(ry);
+    for (const [lx, lz, kr] of w.modell.kreise) hindernisse.push({ x: w.x + lx * cs + lz * sn, z: w.z - lx * sn + lz * cs, r: kr });
+  }
+  for (const l of orte.lava) hindernisse.push({ x: l.x, z: l.z, r: l.rand });
 
   function knotenNahe(x, z, r) {
     const erg = [];
@@ -479,7 +587,6 @@ export function erstelleWelt(G) {
 
   // ------------------------------------------------------------ Bäume vor der Kamera
   // Kronen, die zwischen Kamera und Figur stehen, werden kurz ausgeblendet
-  const KRONE = { laubbaum: [3.2, 2.0], tanne: [2.7, 2.0], palme: [4.2, 2.2] };
   let ausgeblendet = new Set();
   function blendeVerdeckendeAus(cam, ziel) {
     const ax = cam.x, ay = cam.y, az = cam.z;
@@ -541,20 +648,21 @@ export function erstelleWelt(G) {
 
   let sichtTimer = 0;
   function aktualisiereSicht(px, pz) {
-    const sw2 = (sichtweite + 30) ** 2;
-    for (const ch of chunks) {
-      const dx = ch.x - px, dz = ch.z - pz;
-      ch.mesh.visible = dx * dx + dz * dz < sw2;
-    }
+    // Was ganz im Nebel liegt, sieht man nicht und wird nicht gezeichnet. Gemessen wird bis zur nächsten Kante
+    // des Feldes, dazu kommt der Abstand der Kamera zur Figur.
+    const weite = scene.fog.far + CONFIG.spieler.kameraMax;
+    const kante = (f, halb) => Math.hypot(Math.max(0, Math.abs(f.x - px) - halb), Math.max(0, Math.abs(f.z - pz) - halb));
+    for (const ch of chunks) ch.mesh.visible = kante(ch, (CZ * S) / 2) < weite;
     for (const zl of zellen.values()) {
-      const d = Math.hypot(zl.x - px, zl.z - pz);
+      const d = kante(zl, VZ / 2);
       for (const art of Object.keys(zl.meshes)) {
         const m = zl.meshes[art];
-        if (art === 'gras') m.visible = grasAn && d < CONFIG.welt.grasSichtweite + 46;
-        else if (art === 'laubbaum' || art === 'tanne' || art === 'palme') m.visible = d < sichtweite + 46;
-        else m.visible = d < Math.min(sichtweite, 170) + 46;
+        if (istDeko(art)) m.visible = grasAn && d < CONFIG.welt.grasSichtweite;
+        else if (KRONE[art]) m.visible = d < weite;
+        else m.visible = d < Math.min(weite, 170);
       }
     }
+    for (const w of orte.wahrzeichen) w.mesh.visible = Math.hypot(w.x - px, w.z - pz) < weite + 10;
   }
 
   // ------------------------------------------------------------ Tag und Nacht
@@ -636,6 +744,19 @@ export function erstelleWelt(G) {
         if (d < min && d > 1e-4) {
           pos.x = k.x + (dx / d) * min;
           pos.z = k.z + (dz / d) * min;
+        }
+      }
+    },
+
+    // Wahrzeichen und Lava halten alle auf: Spieler, Truppen und Gegner
+    festeKollision(pos, r) {
+      for (const h of hindernisse) {
+        const dx = pos.x - h.x, dz = pos.z - h.z, min = h.r + r;
+        if (Math.abs(dx) > min || Math.abs(dz) > min) continue;
+        const d = Math.hypot(dx, dz);
+        if (d < min && d > 1e-4) {
+          pos.x = h.x + (dx / d) * min;
+          pos.z = h.z + (dz / d) * min;
         }
       }
     },
