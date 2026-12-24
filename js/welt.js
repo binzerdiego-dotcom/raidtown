@@ -1,6 +1,8 @@
 // Insel, Meer, Pflanzen, Rohstoffe in der Welt, Tag und Nacht.
 import * as THREE from 'three';
 import { CONFIG } from './config.js';
+import { erstelleMeer } from './meer.js';
+import { pflanzenMaterial } from './natur.js';
 import { REGIONS, DORF, alleBurgen } from './regions.js';
 import { MAT, LEUCHTEN, vegetationsModell, ModellBauer } from './modelle.js';
 import { fbm, hashString, hash2, mulberry32, smoothstep, lerp, clamp } from './hilfe.js';
@@ -348,20 +350,7 @@ export function erstelleWelt(G) {
 
   // ------------------------------------------------------------ Meer
   const wasserUniform = { value: 0 };
-  const wasserMat = new THREE.MeshLambertMaterial({ color: 0x2f98d4, transparent: true, opacity: 0.84, flatShading: true });
-  wasserMat.onBeforeCompile = (sh) => {
-    sh.uniforms.uZeit = wasserUniform;
-    sh.vertexShader = 'uniform float uZeit;\n' + sh.vertexShader.replace(
-      '#include <begin_vertex>',
-      `#include <begin_vertex>
-      vec4 wpW = modelMatrix * vec4(transformed, 1.0);
-      transformed.y += 0.28 * sin(wpW.x * 0.16 + uZeit * 1.3) + 0.22 * sin(wpW.z * 0.21 + uZeit * 0.9)
-                     + 0.12 * sin((wpW.x + wpW.z) * 0.37 + uZeit * 2.1);`
-    );
-  };
-  const wasser = new THREE.Mesh(new THREE.PlaneGeometry(900, 900, 90, 90).rotateX(-Math.PI / 2), wasserMat);
-  wasser.position.y = -0.15;
-  wasser.receiveShadow = true;
+  const wasser = erstelleMeer({ zeit: wasserUniform, hoehen, v: V, s: S, halbeGroesse: W });
   scene.add(wasser);
 
   // ------------------------------------------------------------ Licht und Himmel
@@ -438,6 +427,7 @@ export function erstelleWelt(G) {
     wolkenDaten.push({ x: (rngW() - 0.5) * 700, z: (rngW() - 0.5) * 700, y: 70 + rngW() * 30, s: 1 + rngW() * 1.8, r: rngW() * 6 });
   }
   wolken.frustumCulled = false;
+  const WEISS = new THREE.Color(0xffffff);
   scene.add(wolken);
   const _wm = new THREE.Matrix4(), _wq = new THREE.Quaternion(), _wp = new THREE.Vector3(), _ws = new THREE.Vector3();
   const ACHSE_Y = new THREE.Vector3(0, 1, 0);
@@ -554,6 +544,7 @@ export function erstelleWelt(G) {
           l.push(k);
         }
       });
+      mesh.material = pflanzenMaterial(art);
       mesh.instanceMatrix.needsUpdate = true;
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
       mesh.computeBoundingSphere();
@@ -742,6 +733,7 @@ export function erstelleWelt(G) {
     hoehenRaster: hoehen,
     rasterV: V,
     rasterS: S,
+    sonne,
     farbeAn(x, z, out) {
       const i = clamp(Math.round((x + W) / S), 0, N), j = clamp(Math.round((z + W) / S), 0, N);
       const o = (j * V + i) * 3;
@@ -812,6 +804,7 @@ export function erstelleWelt(G) {
         wolken.setMatrixAt(i, _wm);
       }
       wolken.instanceMatrix.needsUpdate = true;
+      wolkenMat.color.setHex(0x3c4a78).lerp(WEISS, api.tageslicht);
 
       sichtTimer -= dt;
       if (sichtTimer <= 0) {

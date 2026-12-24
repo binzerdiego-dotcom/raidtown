@@ -10,6 +10,8 @@ An diesem Repository arbeiten zwei Personen mit eigenen Claude-Accounts. Diese D
 
 Nach jeder Änderung aktualisieren: erledigte Schritte abhaken, Offenes ehrlich notieren.
 
+Grafik und Stimmung (erledigt): Himmel mit Sonne und Mond, neues Meer, Dorfwege, Laternen, Wind, Blumenwiesen, Tiere, Schaudorf hinter dem Startmenü. Reine Dekoration, der Spielstand hat sich nicht geändert. Geprüft mit Playwright in Chromium: Tutorial, 94 Gebäude gebaut, verschoben, gedreht und abgerissen, alle 5 Burgen, Lager, Truhe, Niederlage, Speichern, Import, alter und kaputter Spielstand, Pixel-7-Emulator hoch und quer. Im Software-Rendering braucht ein Bild auf "niedrig" etwa ein Drittel länger als vorher. Auf einer echten Grafikkarte und auf einem echten Handy ist das noch nicht gemessen.
+
 - [x] 1. Insel, Figur, Kamera, Steuerung
 - [x] 2. Rohstoffe und Dorfbau mit Upgrades
 - [x] 3. Karte mit Nebel und Erkundung
@@ -62,7 +64,13 @@ Neue Gebiete (erledigt): Frostland im Norden, Wüste im Südwesten, Vulkan im S�
 | `js/main.js` | Start und Spielschleife |
 | `js/config.js` | alle Kosten, Zeiten und Werte (`CONFIG`) |
 | `js/regions.js` | Liste aller Gebiete (`REGIONS`) |
-| `js/welt.js` | Insel, Meer, Pflanzen, Tag und Nacht |
+| `js/welt.js` | Insel, Pflanzen, Tag und Nacht |
+| `js/stimmung.js` | fasst die Dekoration zusammen (Himmel, Wege, Lichter, Natur), Schaudorf fürs Startmenü |
+| `js/himmel.js` | Himmelskuppel, Sonne, Mond, Farbstimmung des Bildes |
+| `js/meer.js` | Meer mit Tiefenfarben, Schaum und Glitzern |
+| `js/pfade.js` | Wege im Dorf, entstehen von selbst aus den Gebäuden |
+| `js/lichter.js` | Laternen im Dorf, Fackeln an den Burgtoren |
+| `js/natur.js` | Wind in den Pflanzen, Blumenwiesen, Schmetterlinge, Vögel, Glühwürmchen |
 | `js/spieler.js` | Figur, Kamera, Steuerung |
 | `js/dorf.js` | Gebäude, Baumenü, Upgrades, Produktion |
 | `js/karte.js` | Minikarte, grosse Karte, Nebel |
@@ -98,6 +106,8 @@ Neue Gebiete (erledigt): Frostland im Norden, Wüste im Südwesten, Vulkan im S�
 ### Grafik
 - Farbenfroher Low-Poly-Stil, weiche Schatten, animiertes Meer, leichter Nebel, Tag-Nacht-Wechsel.
 - Gebäude sehen auf jeder Stufe sichtbar anders aus.
+- Im Dorf verbinden Wege das Rathaus mit jeder Haustür. Ihr Belag wird mit der Rathausstufe besser. Nachts leuchten Laternen und Fackeln.
+- Dekoration bleibt billig: gemalter Lichtschein statt echter Lichtquellen, gleiche Dinge in einem InstancedMesh, auf "niedrig" weniger davon (Werte in `CONFIG.natur` und `CONFIG.pfade`).
 
 ### Steuerung
 - Figur in der Third-Person-Ansicht, frei laufend.
