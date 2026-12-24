@@ -1,15 +1,18 @@
 // Aufgaben nach dem Tutorial (mit Belohnung), Aufgabenbuch und Wegweiser zum aktuellen Ziel.
 import { CONFIG, ROHSTOFF_SYMBOL } from './config.js';
-import { el, kostenText, zahl } from './hilfe.js';
+import { alleBurgen, REGIONS } from './regions.js';
+import { el, kostenText, zahl, zeitText } from './hilfe.js';
 
 export function erstelleAufgaben(G) {
-  const liste = CONFIG.aufgaben;
+  const liste = CONFIG.aufgaben.map((a) => (a.ziel === 'alle' ? { ...a, ziel: alleBurgen().length } : a));
+  const schaetze = REGIONS.flatMap((r) => r.schaetze || []);
   const erledigt = (a) => !!G.state.aufgaben[a.id];
 
   // Wie weit eine Aufgabe ist. Neue Arten von Aufgaben hier ergänzen.
   const MESSUNG = {
     gebaeude: (a) => G.state.gebaeude.filter((b) => b.typ === a.typ && b.stufe >= a.stufe).length,
     truhen: () => Object.keys(G.state.truhen).length,
+    schaetze: () => schaetze.filter((t) => G.state.truhen[t.id]).length,
     lager: () => G.state.statistik.lager || 0,
     trupp: () => Object.values(G.state.armee).reduce((s, n) => s + n, 0),
     truppe: (a) => G.state.armee[a.typ] || 0,
@@ -100,6 +103,10 @@ export function erstelleAufgaben(G) {
       const t = naechstes(G.karte.offeneTruhen());
       return t ? { x: t.x, z: t.z, hoch: 2.5, symbol: '🎁', name: 'Schatztruhe' } : null;
     }
+    if (a.art === 'schaetze') {
+      const t = naechstes(G.karte.offeneTruhen().filter((x) => schaetze.some((s) => s.id === x.id)));
+      return t ? { x: t.x, z: t.z, hoch: 2.5, symbol: '💎', name: 'Grosser Schatz' } : null;
+    }
     if (a.art === 'gebaeude' && a.stufe > 1) return gebaeudeZiel(a.typ);
     if (a.art === 'truppe' || a.art === 'trupp') return gebaeudeZiel('kaserne');
     return null;
@@ -108,6 +115,35 @@ export function erstelleAufgaben(G) {
   let ziel = null;
   let zielTimer = 0;
   let pruefTimer = 0;
+
+  // ------------------------------------------------------------ Bilanz und Spielende
+  function bilanz() {
+    const s = G.state.statistik;
+    const n = (k) => zahl(Number(s[k]) || 0);
+    const t = el('table', 'werteTabelle');
+    const reihe = (a, w) => { const tr = el('tr'); tr.append(el('td', '', a), el('td', '', w)); t.append(tr); };
+    const zeit = Number(s.spielzeit) || 0;
+    reihe('Spielzeit', zeitText(zeit < 60 ? zeit : Math.floor(zeit / 60) * 60));
+    reihe('Burgen erobert', `${MESSUNG.burgen()} von ${G.kampf.burgen.length}`);
+    reihe('Gegner besiegt', n('gegner'));
+    reihe('Gegnerlager besiegt', n('lager'));
+    reihe('Überfälle abgewehrt', n('ueberfaelle'));
+    reihe('Truhen geöffnet', `${MESSUNG.truhen()} von ${G.welt.orte.truhen.length}`);
+    reihe('Truppen verloren', n('gefallen'));
+    reihe('Insel erkundet', `${Math.floor(G.karte.prozent())} %`);
+    return t;
+  }
+
+  // Alle Burgen erobert: einmal den Abschluss zeigen, sobald gerade nichts anderes im Bild ist
+  function pruefeAbschluss() {
+    const s = G.state.statistik;
+    if (s.abschluss || G.spieler.tot || G.kampf.imKampf() || G.kampf.burgen.some((b) => !b.erobert)) return;
+    if (G.ui.blockiert() || G.ui.meldungOffen() || G.dorf.bauModus) return;
+    s.abschluss = true;
+    G.ui.abschluss(bilanz());
+    G.sound.spiele('sieg');
+    G.speichern();
+  }
 
   // ------------------------------------------------------------ Aufgabenbuch
   function buch() {
@@ -143,12 +179,16 @@ export function erstelleAufgaben(G) {
         for (const a of fertig) ab.append(el('div', 'klein', `✅ ${a.text}`));
         box.append(ab);
       }
+      const b = el('div', 'abschnitt');
+      b.append(el('h3', '', 'Deine Bilanz'), bilanz());
+      box.append(b);
       return null;
     });
   }
 
   return {
     pruefe,
+    liste,
     aktuelle,
     stand,
     buch,
@@ -173,6 +213,7 @@ export function erstelleAufgaben(G) {
       if (pruefTimer <= 0) {
         pruefTimer = 1;
         pruefe();
+        pruefeAbschluss();
       }
     },
   };

@@ -4,6 +4,7 @@ import { CONFIG, ROHSTOFF_SYMBOL } from './config.js';
 import { MAT, erstelleFigur, burgModell, lagerModell, pfeilModell } from './modelle.js';
 import { burgHalbe } from './welt.js';
 import { schiebeAusBox } from './dorf.js';
+import { umBurg, erstelleDorfwege } from './umweg.js';
 import { kostenText, zeitText, zahl, el, winkelDiff, lerp } from './hilfe.js';
 
 const ANGRIFFS_KAT = { schwert: 'schwert', bogen: 'bogen', schild: 'schild', ramme: 'ramme', boss: 'boss', bandit: 'bandit', banditBogen: 'bogen', turm: 'turm' };
@@ -357,8 +358,10 @@ export function erstelleKampf(G) {
     if (Math.hypot(e.pos.x - G.spieler.pos.x, e.pos.z - G.spieler.pos.z) < 45) G.sound.spiele(e.istFeind ? 'feindTot' : 'truppeTot');
     if (!e.istFeind) {
       G.state.armee[e.typ] = Math.max(0, (G.state.armee[e.typ] || 0) - 1);
+      G.state.statistik.gefallen = (G.state.statistik.gefallen || 0) + 1;
       return;
     }
+    G.state.statistik.gegner = (G.state.statistik.gegner || 0) + 1;
     if (dist2(e.pos, G.spieler.pos) < CONFIG.held.epReichweite) {
       const ep = Math.max(1, Math.round(e.maxLeben * CONFIG.held.epProGegnerLeben));
       G.ui.schwebeText(e.pos.x, e.pos.y + 2.9 * e.groesse, e.pos.z, `+${ep} EP`, '#c9b0ff');
@@ -402,33 +405,43 @@ export function erstelleKampf(G) {
     for (const typ of Object.keys(CONFIG.truppen)) {
       for (let n = 0; n < (G.state.armee[typ] || 0); n++) {
         const a = i * 2.4;
-        spawneTruppe(typ, sp.x + Math.sin(a) * (2 + i * 0.3), sp.z + Math.cos(a) * (2 + i * 0.3));
+        const p = diesseitsDerMauer({ x: sp.x + Math.sin(a) * (2 + i * 0.3), z: sp.z + Math.cos(a) * (2 + i * 0.3) });
+        spawneTruppe(typ, p.x, p.z);
         i++;
       }
     }
   }
 
   // ------------------------------------------------------------ Navigation
-  function wegpunkt(von, nach) {
+  const durchsDorf = erstelleDorfwege(G);
+
+  // Nächster Punkt auf dem Weg, null = kein Durchkommen (das Tor steht noch)
+  function wegpunkt(e, nach) {
+    const von = e.pos;
     for (const b of kampf.burgen) {
       if (Math.abs(von.x - b.x) > b.hs + 30 || Math.abs(von.z - b.z) > b.hs + 30) continue;
       const iv = b.innen(von), ina = b.innen(nach);
-      if (iv === ina) continue;
+      if (iv && ina) return nach;
+      if (!iv && !ina) {
+        const p = umBurg(b, von, nach, e.radius);
+        if (p !== nach) return p;
+        continue;
+      }
       if (b.tor.lebendig()) return null;
       const hs = b.hs;
       const l = b.lokal(von);
-      let ziel;
-      if (!iv) {
-        if (l.lz > hs + 0.6) ziel = Math.abs(l.lx) < 1.6 && l.lz < hs + 5 ? [0, hs - 3.5] : [0, hs + 3.5];
-        else if (Math.abs(l.lx) > hs + 0.6) ziel = [Math.sign(l.lx) * (hs + 4), hs + 4];
-        else if (l.lz < -hs - 0.6) ziel = [(Math.sign(l.lx) || 1) * (hs + 4), -(hs + 4)];
-        else ziel = Math.abs(l.lx) < 2.3 ? [0, hs - 3.5] : [0, hs + 3.5];
-      } else {
-        ziel = l.lz > hs - 4.5 && Math.abs(l.lx) < 1.6 ? [0, hs + 3.5] : [0, hs - 3.5];
-      }
-      return b.welt(ziel[0], ziel[1]);
+      // Im Durchgang oder gerade davor: hinein. Sonst erst aussen herum bis vor das Tor.
+      const vorTor = l.lz > hs - 1 && l.lz < hs + 5 && Math.abs(l.lx) < (l.lz > hs + 0.6 ? 1.6 : 2.5);
+      if (!iv) return vorTor ? b.welt(0, hs - 3.5) : umBurg(b, von, b.welt(0, hs + 3.5), e.radius);
+      return l.lz > hs - 4.5 && Math.abs(l.lx) < 1.6 ? b.welt(0, hs + 3.5) : b.welt(0, hs - 3.5);
     }
-    return nach;
+    if (e.istFeind) return nach;
+    // Die Wegsuche im Dorf ist teuer: jede Truppe sucht nur ein paar Mal pro Sekunde neu, jede zu ihrer eigenen Zeit
+    if (!(G.zeitGesamt < e.wegBis) || (e.weg && dist2(von, e.weg) < 0.6)) {
+      e.weg = durchsDorf(von, nach, e.radius);
+      e.wegBis = G.zeitGesamt + 0.15 + Math.random() * 0.15;
+    }
+    return e.weg || nach;
   }
 
   function erreichbar(a, b) {
@@ -456,8 +469,12 @@ export function erstelleKampf(G) {
         if (f.tot) continue;
         if (f.burg && !f.burg.kampfAktiv) continue;
         if (f.kategorie === 'turm' && !e.fernkampf) continue;
-        if (dist2(mitte, f.pos) > radius) continue;
-        if (!angriff && dist2(sp, f.pos) > 18) continue;
+        // Schützen treffen weiter, als Truppen beim Folgen suchen: wer beschossen wird, wehrt sich
+        const wehren = !angriff && !f.burg && f.ziel && !f.ziel.istTor;
+        const weite = wehren ? CONFIG.kampf.gegenwehrRadius : radius;
+        // In der belagerten Burg kämpfen sie weiter, auch wenn der Spieler draussen steht
+        if (dist2(mitte, f.pos) > weite && !(angriff && f.burg)) continue;
+        if (!angriff && dist2(sp, f.pos) > Math.max(18, weite)) continue;
         const d = dist2(e.pos, f.pos);
         if (!erreichbar(e.pos, f.pos) && !(e.fernkampf && d < e.reichweite + 3)) continue;
         let s = d;
@@ -637,7 +654,20 @@ export function erstelleKampf(G) {
     const reihe = Math.floor(index / 4), spalte = index % 4;
     const seit = (spalte - 1.5) * 1.8, zurueck = 2.8 + reihe * 1.9;
     const sb = Math.sin(sp.blick), cb = Math.cos(sp.blick);
-    return { x: sp.pos.x - sb * zurueck + cb * seit, z: sp.pos.z - cb * zurueck - sb * seit };
+    return diesseitsDerMauer({ x: sp.pos.x - sb * zurueck + cb * seit, z: sp.pos.z - cb * zurueck - sb * seit });
+  }
+
+  // Steht der Spieler mit dem Rücken zur Burg, läge ein Platz hinter ihm jenseits der Mauer: dann rückt er zum Spieler
+  function diesseitsDerMauer(p) {
+    const sp = G.spieler.pos;
+    for (const b of kampf.burgen) {
+      const weit = b.hs * 1.5; // reicht bis in die Ecken, Burgen stehen gedreht
+      if (dist2(p, b) > weit && dist2(sp, b) > weit) continue;
+      // Auf der Mauer selbst ist auch kein Platz, sie könnte ihn auf die falsche Seite schieben
+      const l = b.lokal(p), rand = Math.max(Math.abs(l.lx), Math.abs(l.lz)) - b.hs;
+      if (b.innen(sp) ? rand > -1.5 : rand < 1.5) return sp;
+    }
+    return p;
   }
 
   function aktualisiereEinheit(e, dt, index) {
@@ -673,7 +703,7 @@ export function erstelleKampf(G) {
         e.blick = Math.atan2(e.ziel.pos.x - e.pos.x, e.ziel.pos.z - e.pos.z);
         if (e.cd <= 0) greifeAn(e, e.ziel);
       } else if (!e.stationaer) {
-        const wp = wegpunkt(e.pos, e.ziel.pos);
+        const wp = wegpunkt(e, e.ziel.pos);
         if (wp) bewegt = bewege(e, wp.x, wp.z, tempo, dt);
       }
     } else if (!e.stationaer) {
@@ -692,7 +722,7 @@ export function erstelleKampf(G) {
         e.leben = Math.min(e.maxLeben, e.leben + e.maxLeben * 0.1 * dt);
       }
       if (d > (e.ueberfall ? 0.3 : 0.6)) {
-        const wp = wegpunkt(e.pos, rp);
+        const wp = wegpunkt(e, rp);
         if (wp) bewegt = bewege(e, wp.x, wp.z, tempo, dt);
       }
       if (!bewegt && !e.istFeind && kampf.befehl !== 'rueckzug') e.blick += winkelDiff(e.blick, G.spieler.blick) * Math.min(1, dt * 2);
@@ -829,6 +859,7 @@ export function erstelleKampf(G) {
       const verloren = kampf.truppen.filter((t) => !t.tot).length;
       for (const t of kampf.truppen) if (!t.tot) { t.tot = true; t.totZeit = 0; }
       for (const typ of Object.keys(G.state.armee)) G.state.armee[typ] = 0;
+      G.state.statistik.gefallen = (G.state.statistik.gefallen || 0) + verloren;
       abbrechen(b, false);
       G.ui.grosseMeldung('Niederlage …', `Deine Truppen sind gefallen (${verloren}). Dein Dorf ist unbeschädigt.`);
     } else {
@@ -866,20 +897,53 @@ export function erstelleKampf(G) {
     if (ks <= 0) return { ok: false, grund: 'Erst eine Kaserne fertig bauen' };
     if (ks < t.kaserne) return { ok: false, grund: `Kaserne Stufe ${t.kaserne} nötig` };
     if (kampf.belegt() + t.platz > G.dorf.einwohner()) return { ok: false, grund: 'Kein Platz: baue Häuser' };
-    if (G.state.ausbildung.length >= 10) return { ok: false, grund: 'Warteschlange voll' };
+    if (G.state.ausbildung.length >= CONFIG.ausbildung.schlange) return { ok: false, grund: 'Warteschlange voll' };
     if (!G.kannBezahlen(t.kosten)) return { ok: false, grund: 'Zu wenig Rohstoffe' };
     return { ok: true };
   };
 
-  kampf.ausbilden = (typ) => {
+  const ausbildungszeit = (typ) => CONFIG.truppen[typ].zeit / Math.max(1, G.dorf.kaserneTempo());
+
+  // Bildet bis zu "anzahl" Truppen aus, so viele wie Platz und Rohstoffe erlauben
+  kampf.ausbilden = (typ, anzahl = 1) => {
     const k = kampf.kannAusbilden(typ);
     if (!k.ok) { G.ui.toast(k.grund); G.sound.spiele('fehler'); return; }
-    const t = CONFIG.truppen[typ];
-    G.bezahle(t.kosten);
-    const jetzt = Date.now();
-    const letzte = G.state.ausbildung.length ? G.state.ausbildung[G.state.ausbildung.length - 1].ende : jetzt;
-    G.state.ausbildung.push({ typ, ende: Math.max(jetzt, letzte) + t.zeit * 1000 });
+    const schlange = G.state.ausbildung;
+    for (let i = 0; i < anzahl && kampf.kannAusbilden(typ).ok; i++) {
+      G.bezahle(CONFIG.truppen[typ].kosten);
+      const jetzt = Date.now();
+      const letzte = schlange.length ? schlange[schlange.length - 1].ende : jetzt;
+      schlange.push({ typ, ende: Math.max(jetzt, letzte) + ausbildungszeit(typ) * 1000 });
+    }
     G.sound.spiele('klick');
+    G.speichern();
+  };
+
+  // Nimmt eine Truppe aus der Warteschlange. Die Kosten kommen ganz zurück, die folgenden rücken auf.
+  kampf.ausbildungAbbrechen = (a) => {
+    const schlange = G.state.ausbildung, i = schlange.indexOf(a);
+    if (i < 0) return;
+    const beginn = i > 0 ? schlange[i - 1].ende : Date.now();
+    const gespart = Math.max(0, a.ende - beginn);
+    schlange.splice(i, 1);
+    for (let j = i; j < schlange.length; j++) schlange[j].ende -= gespart;
+    G.rohstoffHinzu(CONFIG.truppen[a.typ].kosten, undefined, undefined, undefined, true);
+    G.speichern();
+  };
+
+  // Schickt eine Truppe nach Hause, damit Platz für eine andere frei wird
+  kampf.entlassen = (typ) => {
+    if (kampf.imKampf()) { G.ui.toast('Nicht während eines Kampfes'); G.sound.spiele('fehler'); return; }
+    // Zuerst die am stärksten verletzte
+    const t = kampf.truppen.filter((x) => x.typ === typ && !x.tot).sort((x, y) => x.leben - y.leben)[0];
+    if (!t) return;
+    t.entfernen();
+    kampf.truppen.splice(kampf.truppen.indexOf(t), 1);
+    G.state.armee[typ] = Math.max(0, (G.state.armee[typ] || 0) - 1);
+    const zurueck = {};
+    const kosten = CONFIG.truppen[typ].kosten;
+    for (const r of Object.keys(kosten)) zurueck[r] = Math.floor(kosten[r] * CONFIG.ausbildung.entlassen);
+    G.rohstoffHinzu(zurueck, undefined, undefined, undefined, true);
     G.speichern();
   };
 
@@ -900,22 +964,44 @@ export function erstelleKampf(G) {
       mitte.append(el('div', 'klein gut', `+ ${t.staerke}`));
       mitte.append(el('div', 'klein schlecht', `− ${t.schwaeche}`));
       karte.append(mitte);
-      const knopf = el('button', '', `${kostenText(t.kosten)}\n⏱ ${zeitText(t.zeit)}`);
+      const knoepfe = el('div', 'truppenKnoepfe');
+      const knopf = el('button', '', `${kostenText(t.kosten)}\n⏱ ${zeitText(ausbildungszeit(typ))}`);
       knopf.disabled = !k.ok;
+      knopf.title = `${t.name} ausbilden`;
       knopf.addEventListener('click', () => { kampf.ausbilden(typ); G.ui.panelNeu(); });
-      karte.append(knopf);
+      const reihe = el('div', 'reihe');
+      const mehr = el('button', '', `${CONFIG.ausbildung.aufEinmal}×`);
+      mehr.disabled = !k.ok;
+      mehr.title = `Bis zu ${CONFIG.ausbildung.aufEinmal} auf einmal ausbilden`;
+      mehr.addEventListener('click', () => { kampf.ausbilden(typ, CONFIG.ausbildung.aufEinmal); G.ui.panelNeu(); });
+      const weg = el('button', '', '−1');
+      weg.disabled = !(G.state.armee[typ] > 0);
+      weg.title = 'Eine Truppe entlassen, die Hälfte der Kosten kommt zurück';
+      weg.addEventListener('click', () => { kampf.entlassen(typ); G.ui.panelNeu(); });
+      reihe.append(mehr, weg);
+      knoepfe.append(knopf, reihe);
+      karte.append(knoepfe);
       if (!k.ok) karte.append(el('div', 'grund', k.grund));
       liste.append(karte);
     }
     abschnitt.append(liste);
+    abschnitt.append(el('p', 'klein', '−1 entlässt eine Truppe und macht Platz für eine andere. Die Hälfte der Kosten kommt zurück.'));
     const schlange = el('div', 'schlange');
+    const warten = G.state.ausbildung.map((a) => {
+      const zeit = el('span');
+      const k = el('button', '', `${CONFIG.truppen[a.typ].symbol} `);
+      k.title = 'Ausbildung abbrechen, die Kosten kommen ganz zurück';
+      k.append(zeit, ' ✕');
+      k.addEventListener('click', () => { kampf.ausbildungAbbrechen(a); G.ui.panelNeu(); });
+      return { a, k, zeit };
+    });
+    schlange.append(el('div', '', warten.length ? 'In Ausbildung (antippen bricht ab):' : 'Keine Ausbildung läuft.'), ...warten.map((w) => w.k));
     abschnitt.append(schlange);
     box.append(abschnitt);
     const tick = () => {
       info.textContent = `👥 Einwohner belegt: ${kampf.belegt()} / ${G.dorf.einwohner()}`;
       const jetzt = Date.now();
-      if (!G.state.ausbildung.length) { schlange.textContent = 'Keine Ausbildung läuft.'; return; }
-      schlange.textContent = 'In Ausbildung: ' + G.state.ausbildung.map((a) => `${CONFIG.truppen[a.typ].symbol} ${zeitText((a.ende - jetzt) / 1000)}`).join('  ·  ');
+      for (const w of warten) w.zeit.textContent = zeitText((w.a.ende - jetzt) / 1000);
     };
     tick();
     return tick;
@@ -1079,6 +1165,16 @@ export function erstelleKampf(G) {
     }
   };
 
+  // Truppen, die zwischen Kamera und Figur stehen, versperren sonst die Sicht. Der vordere Teil der Strecke zählt,
+  // direkt neben der Figur bleibt jede Truppe sichtbar.
+  function versperrtSicht(p) {
+    const k = G.camera.position, f = G.spieler.pos;
+    const dx = f.x - k.x, dz = f.z - k.z;
+    const l2 = dx * dx + dz * dz || 1;
+    const t = Math.min(0.62, Math.max(0, ((p.x - k.x) * dx + (p.z - k.z) * dz) / l2));
+    return Math.hypot(k.x + dx * t - p.x, k.z + dz * t - p.z) < 1.1 && k.y - p.y < 5;
+  }
+
   // ------------------------------------------------------------ Update
   let langsamTimer = 0;
   kampf.update = (dt) => {
@@ -1103,7 +1199,9 @@ export function erstelleKampf(G) {
       if (aktualisiereEinheit(t, dt, plaetze.get(t) ?? 0)) {
         t.entfernen();
         kampf.truppen.splice(i, 1);
+        continue;
       }
+      t.figur.gruppe.visible = !versperrtSicht(t.pos);
     }
     // Feinde in der Nähe
     const aktiveFeinde = [];
@@ -1127,7 +1225,7 @@ export function erstelleKampf(G) {
       if (l.besiegt || l.aktiv || sp.tot) continue;
       if (dist2(sp.pos, l) < CONFIG.lager.aktivRadius) {
         l.aktiv = true;
-        G.ui.toast('Banditen greifen an!', 2);
+        G.ui.toast('⚔️ Das Gegnerlager greift an!', 2);
         G.sound.spiele('horn');
       }
     }

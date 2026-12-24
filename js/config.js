@@ -88,6 +88,7 @@ export const CONFIG = {
     grundstueck: [15, 19, 23, 27, 31],
     grundstueckKosten: [0, 60, 150, 300, 600],
     abrissErstattung: 0.5,
+    abrissRueckgaengig: 12, // so viele Sekunden lässt sich ein Abriss zurücknehmen
   },
 
   // Helligkeit des ganzen Bildes (1 = unverändert)
@@ -169,9 +170,10 @@ export const CONFIG = {
       bauzeit: 6, bauzeitFaktor: 1.5, max: [1, 1, 2, 2, 3], lager: [300, 600, 1000, 1500, 2200],
     },
     kaserne: {
-      name: 'Kaserne', symbol: '⚔️', beschreibung: 'Bildet Truppen aus. Höhere Stufen schalten neue Truppen frei.',
+      name: 'Kaserne', symbol: '⚔️', beschreibung: 'Bildet Truppen aus. Höhere Stufen schalten neue Truppen frei und bilden schneller aus. Zwei Kasernen arbeiten zusammen.',
       groesse: [3, 3], kosten: { holz: 60, stein: 30 }, kostenFaktor: 1.8,
       bauzeit: 8, bauzeitFaktor: 1.5, max: [1, 1, 1, 2, 2],
+      tempo: [1, 1.2, 1.45, 1.75, 2.2], // so viel schneller geht die Ausbildung, mehrere Kasernen zählen zusammen
     },
     mauer: {
       name: 'Mauer', symbol: '🧱', beschreibung: 'Hält Banditen bei Überfällen auf. Lass eine Lücke, damit alle dort durch müssen. Jede Mauerstufe gibt deinen Truppen etwas mehr Leben (höchstens +25 %).',
@@ -207,6 +209,9 @@ export const CONFIG = {
       staerke: 'Bricht Burgtore in Sekunden auf', schwaeche: 'Greift keine Einheiten an, langsam',
     },
   },
+
+  // schlange: so viele Truppen warten höchstens, entlassen: Anteil der Kosten, der zurückkommt
+  ausbildung: { schlange: 20, aufEinmal: 5, entlassen: 0.5 },
 
   gegner: {
     schwert: { name: 'Wache', leben: 50, schaden: 7, reichweite: 1.9, tempo: 5.2, pause: 1.1 },
@@ -245,6 +250,7 @@ export const CONFIG = {
     ruheRegeneration: 0.06,
     teleportAbstand: 70,
     folgenSuchradius: 12,
+    gegenwehrRadius: 20, // wer schon auf Spieler oder Truppen zielt, wird auch beim Folgen so weit verfolgt
     angriffSuchradius: 32,
     pfeilTempo: 32,
   },
@@ -321,6 +327,13 @@ export const CONFIG = {
   // Lavaseen: am Rand verbrennt sich der Spieler alle "pause" Sekunden
   lava: { schaden: 9, pause: 0.7, hitze: 0.7 },
 
+  // Geräusch des Windes je Wetter: Tonhöhe des Rauschens, wie weit sie schwankt, Lautstärke
+  windklang: {
+    schnee: { freq: 480, schwankung: 0.45, laut: 0.16 },
+    sand: { freq: 1100, schwankung: 0.3, laut: 0.1 },
+    asche: { freq: 130, schwankung: 0.25, laut: 0.3 },
+  },
+
   // Wetter der Gebiete. Es blendet zum Rand des Gebiets hin aus.
   //  himmel, dunst     Farbe und Stärke, mit der Himmel und Nebel eingefärbt werden
   //  sicht             Anteil der normalen Sichtweite bei voller Stärke
@@ -356,6 +369,7 @@ export const CONFIG = {
 
   // Aufgaben nach dem Tutorial. Alle laufen gleichzeitig, oben links steht die erste offene.
   // Die "id" steht im Spielstand und darf sich nicht ändern. Arten: siehe MESSUNG in js/aufgaben.js
+  // ziel: Anzahl, bei Burgen auch 'alle' (zählt neue Gebiete von selbst mit)
   aufgaben: [
     { id: 'holzfaeller', art: 'gebaeude', typ: 'holzfaeller', stufe: 1, ziel: 1, text: 'Baue einen Holzfäller', hinweis: 'Er liefert laufend Holz, auch wenn du nicht spielst.', lohn: { stein: 20, nahrung: 20 } },
     { id: 'steinbruch', art: 'gebaeude', typ: 'steinbruch', stufe: 1, ziel: 1, text: 'Baue einen Steinbruch', hinweis: 'Stein brauchst du für fast jeden Ausbau.', lohn: { holz: 40, gold: 10 } },
@@ -367,18 +381,23 @@ export const CONFIG = {
     { id: 'wachturm', art: 'gebaeude', typ: 'wachturm', stufe: 1, ziel: 1, text: 'Baue einen Wachturm', hinweis: 'Er schiesst bei Überfällen auf Banditen und stärkt deine Truppen.', lohn: { stein: 50, gold: 30 } },
     { id: 'ueberfall1', art: 'ueberfall', ziel: 1, text: 'Wehre einen Überfall auf dein Dorf ab', hinweis: 'Banditen kommen nachts, sobald du eine Burg erobert hast.', lohn: { gold: 60, holz: 80 } },
     { id: 'burgen2', art: 'burgen', ziel: 2, text: 'Erobere 2 Burgen', hinweis: 'Die Dünenfeste liegt im Süden am Strand.', lohn: { gold: 100, stein: 80 } },
-    { id: 'karte50', art: 'karte', ziel: 50, text: 'Erkunde 50 % der Insel', hinweis: 'Wachtürme decken zusätzlich die Umgebung des Dorfes auf.', lohn: { gold: 60 } },
+    { id: 'karte50', art: 'karte', ziel: 35, text: 'Erkunde 35 % der Insel', hinweis: 'Wachtürme decken zusätzlich die Umgebung des Dorfes auf.', lohn: { gold: 60 } },
     { id: 'rathaus3', art: 'gebaeude', typ: 'rathaus', stufe: 3, ziel: 1, text: 'Baue das Rathaus auf Stufe 3 aus', hinweis: 'Mit einer Kaserne auf Stufe 3 gibt es Rammböcke.', lohn: { holz: 200, stein: 150 } },
     { id: 'ramme', art: 'truppe', typ: 'ramme', ziel: 1, text: 'Bilde einen Rammbock aus', hinweis: 'Er bricht Burgtore in Sekunden auf. Braucht eine Kaserne auf Stufe 3.', lohn: { gold: 80 } },
-    { id: 'burgen3', art: 'burgen', ziel: 3, text: 'Erobere 3 Burgen', hinweis: 'Felsenhorn liegt im Osten in den Bergen.', lohn: { gold: 180, nahrung: 150 } },
+    { id: 'burgen3', art: 'burgen', ziel: 3, text: 'Erobere 3 Burgen', hinweis: 'Burgen der Stufe 3: Felsenhorn im Osten, Frostwacht im Norden, Sonnentor im Südwesten.', lohn: { gold: 180, nahrung: 150 } },
     { id: 'lager8', art: 'lager', ziel: 8, text: 'Besiege 8 Gegnerlager', hinweis: 'Besiegte Lager werden nach einer Weile neu besetzt.', lohn: { gold: 150, holz: 150 } },
     { id: 'held5', art: 'held', ziel: 5, text: 'Erreiche Heldenstufe 5', hinweis: 'Erfahrung gibt es für besiegte Gegner, Burgen und Truhen.', lohn: { gold: 150 } },
     { id: 'rathaus4', art: 'gebaeude', typ: 'rathaus', stufe: 4, ziel: 1, text: 'Baue das Rathaus auf Stufe 4 aus', hinweis: 'Mehr Lager schaffen Platz für die Kosten.', lohn: { holz: 400, stein: 300 } },
-    { id: 'burgen4', art: 'burgen', ziel: 4, text: 'Erobere 4 Burgen', hinweis: 'Die Eichenwacht liegt tief im Wald im Nordwesten.', lohn: { gold: 300, nahrung: 200 } },
+    { id: 'burgen4', art: 'burgen', ziel: 4, text: 'Erobere 4 Burgen', hinweis: 'Nimm dir die nächste Burg der Stufe 3 vor. Der Wegweiser zeigt zur schwächsten freien Burg, die du schon entdeckt hast.', lohn: { gold: 300, nahrung: 200 } },
     { id: 'ueberfall5', art: 'ueberfall', ziel: 5, text: 'Wehre 5 Überfälle ab', hinweis: 'Lass in der Mauer nur eine Lücke, dann kommen alle dort durch.', lohn: { gold: 250, stein: 250 } },
     { id: 'truhen14', art: 'truhen', ziel: 14, text: 'Öffne 14 Schatztruhen', hinweis: 'In jedem Gebiet sind mehrere versteckt.', lohn: { gold: 250 } },
     { id: 'rathaus5', art: 'gebaeude', typ: 'rathaus', stufe: 5, ziel: 1, text: 'Baue das Rathaus auf Stufe 5 aus', hinweis: 'Die höchste Stufe.', lohn: { gold: 500 } },
-    { id: 'burgen5', art: 'burgen', ziel: 5, text: 'Erobere alle 5 Burgen', hinweis: 'Der Gipfelthron liegt weit im Osten, hoch in den Bergen.', lohn: { gold: 800, holz: 500, stein: 500 } },
+    { id: 'burgen5', art: 'burgen', ziel: 5, text: 'Erobere 5 Burgen', hinweis: 'Danach warten nur noch Burgen der Stufen 4 und 5. Baue vorher Kaserne, Häuser und Mauern aus.', lohn: { gold: 400, holz: 300, stein: 300 } },
+    { id: 'schaetze3', art: 'schaetze', ziel: 3, text: 'Finde die 3 grossen Schätze', hinweis: 'Unter dem Eisring im Frostland, in der Ruine in der Wüste und oben am Krater des Vulkans.', lohn: { gold: 400 } },
+    { id: 'burgen8', art: 'burgen', ziel: 8, text: 'Erobere 8 Burgen', hinweis: 'Burgen der Stufe 4: Eichenwacht im Nordwesten, Eiskrone im Nordosten, Skorpionfels im Südwesten.', lohn: { gold: 600, holz: 500, stein: 500 } },
+    { id: 'karte75', art: 'karte', ziel: 75, text: 'Erkunde 75 % der Insel', hinweis: 'Sechs Gebiete liegen rund ums Dorf, dunkle Stellen auf der Karte kennst du noch nicht.', lohn: { gold: 300 } },
+    { id: 'truhen25', art: 'truhen', ziel: 25, text: 'Öffne 25 Schatztruhen', hinweis: 'In den ferneren Gebieten liegt mehr darin.', lohn: { gold: 400 } },
+    { id: 'burgen_alle', art: 'burgen', ziel: 'alle', text: 'Erobere alle Burgen der Insel', hinweis: 'Die stärksten sind der Gipfelthron im Osten und die Glutzitadelle im Südosten.', lohn: { gold: 1000, holz: 800, stein: 800 } },
     { id: 'held10', art: 'held', ziel: 10, text: 'Erreiche Heldenstufe 10', hinweis: 'Die höchste Stufe.', lohn: { gold: 500 } },
   ],
 };

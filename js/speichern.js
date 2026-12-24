@@ -28,7 +28,7 @@ export function standardZustand() {
     statistik: {},
     held: { stufe: 1, ep: 0 },
     aufgaben: {},
-    ueberfall: { naechte: 0 },
+    ueberfall: { naechte: 0, unterwegs: {} }, // unterwegs: Beute, die Banditen gerade wegtragen
     wegpunkt: null,
   };
 }
@@ -136,7 +136,7 @@ function ergaenze(d) {
   for (const t of Object.keys(CONFIG.truppen)) z.armee[t] = Math.max(0, Math.floor(zahlOder(d.armee?.[t], 0)));
 
   z.ausbildung = Array.isArray(d.ausbildung)
-    ? d.ausbildung.filter((a) => istObjekt(a) && CONFIG.truppen[a.typ]).map((a) => ({ typ: a.typ, ende: zahlOder(a.ende, Date.now()) })).slice(0, 10)
+    ? d.ausbildung.filter((a) => istObjekt(a) && CONFIG.truppen[a.typ]).map((a) => ({ typ: a.typ, ende: zahlOder(a.ende, Date.now()) })).slice(0, CONFIG.ausbildung.schlange)
     : [];
 
   // Unbekannte Burg-IDs bleiben erhalten (z. B. falls ein Gebiet später wieder dazukommt)
@@ -171,13 +171,24 @@ function ergaenze(d) {
   // Unbekannte Aufgaben bleiben erhalten, genau wie unbekannte Burgen
   z.aufgaben = {};
   if (istObjekt(d.aufgaben)) for (const [id, v] of Object.entries(d.aufgaben)) if (v) z.aufgaben[id] = true;
-  z.ueberfall = { naechte: Math.max(0, Math.floor(zahlOder(d.ueberfall?.naechte, 0))) };
+  z.ueberfall = { naechte: Math.max(0, Math.floor(zahlOder(d.ueberfall?.naechte, 0))), unterwegs: {} };
+  for (const r of ROHSTOFFE) {
+    const n = Math.min(1e9, Math.floor(zahlOder(d.ueberfall?.unterwegs?.[r], 0)));
+    if (n > 0) z.ueberfall.unterwegs[r] = n;
+  }
   z.wegpunkt = istObjekt(d.wegpunkt) && Number.isFinite(d.wegpunkt.x) && Number.isFinite(d.wegpunkt.z) ? { x: d.wegpunkt.x, z: d.wegpunkt.z } : null;
   return z;
 }
 
 export function erstelleSpeicher() {
   const schluessel = CONFIG.speicherSchluessel;
+  const lesbar = (text) => {
+    try {
+      return migriere(JSON.parse(text));
+    } catch (e) {
+      return null;
+    }
+  };
   return {
     hatSpielstand() {
       try {
@@ -210,9 +221,19 @@ export function erstelleSpeicher() {
     sichern() {
       try {
         const alt = localStorage.getItem(schluessel);
-        if (alt) localStorage.setItem(schluessel + '_sicherung', alt);
+        // Ein beschädigter Spielstand darf eine gute Sicherung nicht ersetzen
+        if (alt && lesbar(alt)) localStorage.setItem(schluessel + '_sicherung', alt);
       } catch (e) {
         console.warn('Sicherung nicht möglich:', e);
+      }
+    },
+    // Der Spielstand aus der Sicherung oder null
+    sicherung() {
+      try {
+        const text = localStorage.getItem(schluessel + '_sicherung');
+        return text ? lesbar(text) : null;
+      } catch (e) {
+        return null;
       }
     },
     exportieren(zustand) {

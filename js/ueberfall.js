@@ -158,6 +158,15 @@ export function erstelleUeberfall(G) {
     }
   }
 
+  // Merkt im Spielstand, was gerade weggetragen wird. Wer die Seite neu lädt, bekommt es zurück.
+  function verbuche(beute, richtung) {
+    const u = G.state.ueberfall.unterwegs;
+    for (const r of Object.keys(beute)) {
+      u[r] = (u[r] || 0) + beute[r] * richtung;
+      if (!(u[r] > 0)) delete u[r];
+    }
+  }
+
   function pluendere(e) {
     const u = e.ueberfall;
     u.beute = {};
@@ -168,6 +177,7 @@ export function erstelleUeberfall(G) {
         const n = Math.floor(G.state.rohstoffe[r] * anteil);
         if (n > 0) { u.beute[r] = n; G.state.rohstoffe[r] -= n; }
       }
+      verbuche(u.beute, 1);
     }
     u.flieht = true;
     e.suchTimer = 0;
@@ -267,6 +277,7 @@ export function erstelleUeberfall(G) {
     gefallen(e) {
       const beute = e.ueberfall.beute;
       if (!beute || !beuteText(beute)) return;
+      verbuche(beute, -1);
       G.rohstoffHinzu(beute, e.pos.x, e.pos.y + 2, e.pos.z, true);
       G.ui.toast(`Beute zurückgeholt: ${beuteText(beute)}`, 3);
       e.ueberfall.beute = null;
@@ -286,6 +297,13 @@ export function erstelleUeberfall(G) {
       tuerme.clear();
       feldVersion = -1;
       letzteZeit = G.welt.zeit;
+      // Der Überfall endete mit dem Schliessen der Seite: was noch unterwegs war, kommt zurück
+      const offen = G.state.ueberfall.unterwegs;
+      if (Object.keys(offen).length) {
+        for (const r of Object.keys(offen)) G.state.rohstoffe[r] += offen[r];
+        if (G.modus === 'spiel') G.ui.toast(`Die Banditen haben ihre Beute fallen lassen: ${beuteText(offen)}`, 5);
+        G.state.ueberfall.unterwegs = {};
+      }
     },
 
     update(dt) {
@@ -322,6 +340,7 @@ export function erstelleUeberfall(G) {
         // Eine Minute nach der Höchstdauer verschwindet auch, wer irgendwo hängen geblieben ist
         if (u.flieht && (dist(e.pos, start) < 5 || !amDorf(e.pos, c.startAbstand + 4) || timer < -60)) {
           for (const r of Object.keys(u.beute || {})) entkommen[r] = (entkommen[r] || 0) + u.beute[r];
+          verbuche(u.beute || {}, -1);
           G.kampf.entferneFeind(e);
           banditen.splice(i, 1);
         }

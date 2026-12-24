@@ -1,11 +1,12 @@
 // Wegfindung im Dorf: berechnet auf dem Bauraster für jedes Feld, wohin es als Nächstes geht.
-// Banditen und Bewohner folgen diesem Feld und laufen so um Gebäude herum statt dagegen.
+// Banditen, Bewohner und Truppen (js/umweg.js) folgen diesem Feld und laufen so um Gebäude herum statt dagegen.
 import { CONFIG } from './config.js';
 
 const Z = CONFIG.dorf.zelle;
 const RAND = 2;
 const H = (CONFIG.dorf.grundstueck[CONFIG.dorf.grundstueck.length - 1] - 1) / 2 + RAND;
 const B = 2 * H + 1;
+export const RASTER_HALB = H; // Felder von der Mitte bis zum Rand des Rasters
 const NACHBARN = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
 
 export const imRaster = (gx, gz) => gx >= -H && gx <= H && gz >= -H && gz <= H;

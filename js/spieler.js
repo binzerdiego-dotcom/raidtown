@@ -112,9 +112,26 @@ export function erstelleSpieler(G) {
       // Manche Browser erlauben keine Zeigersperre, dann bleibt die rechte Maustaste zum Drehen
     }
   }
+  // Öffnet das Spiel ein Fenster, gibt es die Maus frei und sperrt sie danach von selbst wieder.
+  // Verschwindet die Sperre ohne unser Zutun (Esc, Fensterwechsel), geht das Spiel in die Pause.
+  let wiederSperren = false;
+  let selbstGeloest = false;
+  sp.zeigerVerlorenUm = -1e9;
   sp.loeseZeiger = () => {
-    if (zeigerGesperrt()) document.exitPointerLock();
+    if (!zeigerGesperrt()) return;
+    wiederSperren = true;
+    selbstGeloest = true;
+    document.exitPointerLock();
   };
+  document.addEventListener('pointerlockchange', () => {
+    if (zeigerGesperrt()) { wiederSperren = false; return; }
+    angriffGehalten = false;
+    if (selbstGeloest) { selbstGeloest = false; return; }
+    if (!eingabeErlaubt() || G.dorf.bauModus) return;
+    wiederSperren = true;
+    sp.zeigerVerlorenUm = performance.now();
+    G.ui.pause(true);
+  });
   sp.zeigerGesperrt = zeigerGesperrt;
 
   function dreheKamera(dx, dy, basis) {
@@ -286,6 +303,7 @@ export function erstelleSpieler(G) {
     sp.rolle = null;
     sp.rollePause = 0;
     sp.unverwundbar = 0;
+    wiederSperren = false;
     figur.gruppe.rotation.z = 0;
   };
 
@@ -306,6 +324,11 @@ export function erstelleSpieler(G) {
   const _blickRichtung = new THREE.Vector3();
 
   sp.update = (dt) => {
+    if (wiederSperren && !selbstGeloest && eingabeErlaubt() && !G.dorf.bauModus) {
+      wiederSperren = false;
+      sperreZeiger();
+    }
+
     // Eingabe lesen
     let ix = 0, iy = 0;
     if (eingabeErlaubt() && !sp.tot) {
@@ -397,6 +420,7 @@ export function erstelleSpieler(G) {
             splitter(a.knoten, erg.rohstoff, 16);
             const hinzu = G.rohstoffHinzu({ [erg.rohstoff]: erg.menge }, a.knoten.x, a.knoten.y + 2.5, a.knoten.z);
             G.state.gesammelt[erg.rohstoff] = (G.state.gesammelt[erg.rohstoff] || 0) + hinzu[erg.rohstoff];
+            G.pruefeTutorial();
           }
         }
       }

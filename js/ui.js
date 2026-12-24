@@ -91,14 +91,14 @@ export function erstelleUI(G) {
       const s = schritte[st.tutorial];
       titel = `Aufgabe ${st.tutorial + 1} / ${schritte.length}`;
       text = s.text;
-      if (s.id === 'holz') text += ` (${Math.min(s.ziel, Math.floor(st.gesammelt.holz))} / ${s.ziel})`;
+      if (s.id === 'holz') text += ` (${Math.min(s.ziel, Math.floor(st.gesammelt.holz))}\u00a0/\u00a0${s.ziel})`;
       hinweis = G.istMobil ? s.textMobil : s.textPc;
     } else {
       const a = G.aufgaben.aktuelle();
-      const fertig = CONFIG.aufgaben.filter((x) => st.aufgaben[x.id]).length;
-      titel = a ? `${fertig} / ${CONFIG.aufgaben.length} geschafft` : 'Freies Spiel';
+      const liste = G.aufgaben.liste;
+      titel = a ? `${liste.filter((x) => st.aufgaben[x.id]).length} / ${liste.length} geschafft` : 'Freies Spiel';
       if (a) {
-        text = a.ziel > 1 ? `${a.text} (${G.aufgaben.stand(a)} / ${a.ziel})` : a.text;
+        text = a.ziel > 1 ? `${a.text} (${G.aufgaben.stand(a)}\u00a0/\u00a0${a.ziel})` : a.text;
         hinweis = a.hinweis;
       } else {
         text = 'Die Insel gehört dir!';
@@ -118,8 +118,14 @@ export function erstelleUI(G) {
   };
 
   // ------------------------------------------------------------ Meldungen
-  ui.toast = (text, sek = 3) => {
+  // aktion: optional { text, fn } für einen Knopf in der Meldung
+  ui.toast = (text, sek = 3, aktion = null) => {
     const t = el('div', 'toast', text);
+    if (aktion) {
+      const k = el('button', '', aktion.text);
+      k.addEventListener('click', () => { t.remove(); aktion.fn(); });
+      t.append(k);
+    }
     $('toasts').append(t);
     while ($('toasts').children.length > 4) $('toasts').firstChild.remove();
     setTimeout(() => t.classList.add('weg'), sek * 1000);
@@ -138,6 +144,8 @@ export function erstelleUI(G) {
     clearTimeout(gmTimer);
     gmTimer = setTimeout(() => g.classList.add('versteckt'), 4200);
   };
+
+  ui.meldungOffen = () => !$('grosseMeldung').classList.contains('versteckt');
 
   ui.schwebeText = (x, y, z, text, farbe = '#fff') => {
     schwebe.push({ x, y, z, text, farbe, t: 0 });
@@ -234,6 +242,17 @@ export function erstelleUI(G) {
     });
   };
 
+  // Alle Burgen sind erobert. Danach geht das Spiel frei weiter.
+  ui.abschluss = (bilanz) => {
+    oeffneDialog('👑 Die Insel gehört dir!', (box) => {
+      box.append(el('p', '', 'Über allen Burgen weht deine Fahne. Aus einem Rathaus auf der Wiese ist ein Reich geworden.'), bilanz);
+      box.append(el('p', 'klein', 'Du kannst weiterspielen: dein Dorf fertig ausbauen, Überfälle abwehren, die letzten Truhen suchen.'));
+      const zu = el('button', 'gross', 'Weiterspielen');
+      zu.addEventListener('click', schliesseDialog);
+      box.append(zu);
+    });
+  };
+
   ui.einstellungen = () => {
     oeffneDialog('Einstellungen', (box) => {
       const e = G.einstellungen;
@@ -253,7 +272,7 @@ export function erstelleUI(G) {
       };
       regler('Lautstärke', e.lautstaerke, 0, 1, 0.05, (v) => { e.lautstaerke = v; G.sound.setzeLautstaerke(); }, (v) => `${Math.round(v * 100)} %`);
       regler('Musik', e.musik, 0, 1, 0.05, (v) => { e.musik = v; G.sound.setzeLautstaerke(); }, (v) => `${Math.round(v * 100)} %`);
-      regler('Kameraempfindlichkeit', e.kamera, 0.2, 3, 0.1, (v) => { e.kamera = v; }, (v) => `${v.toFixed(1)}×`);
+      regler('Kameraempfindlichkeit', e.kamera, 0.2, 3, 0.1, (v) => { e.kamera = v; }, (v) => `${v.toLocaleString('de-DE', { minimumFractionDigits: 1 })}×`);
       const q = el('label', 'einstellung');
       q.append(el('span', '', 'Grafikqualität'));
       const sel = el('select');
@@ -286,9 +305,27 @@ export function erstelleUI(G) {
       schalter('Auflösung automatisch anpassen, wenn es ruckelt', 'autoAufloesung', () => G.setzeQualitaet(e.qualitaet));
       schalter('Kamera wackelt bei Treffern', 'wackeln');
       schalter('Nächtliche Überfälle auf das Dorf', 'ueberfaelle');
+      const knoepfe = el('div', 'knopfReihe');
+      // iPhones erlauben Vollbild nur für Videos, dort fehlt der Knopf
+      if (document.fullscreenEnabled) {
+        const v = el('button', '');
+        const beschrifte = () => { v.textContent = document.fullscreenElement ? '⛶ Vollbild beenden' : '⛶ Vollbild'; };
+        beschrifte();
+        v.addEventListener('click', async () => {
+          try {
+            if (document.fullscreenElement) await document.exitFullscreen();
+            else await document.documentElement.requestFullscreen();
+          } catch (err) {
+            ui.toast('Vollbild ist hier nicht möglich.');
+          }
+          beschrifte();
+        });
+        knoepfe.append(v);
+      }
       const zu = el('button', 'gross', 'Fertig');
       zu.addEventListener('click', schliesseDialog);
-      box.append(zu);
+      knoepfe.append(zu);
+      box.append(knoepfe);
     });
   };
 
@@ -297,7 +334,7 @@ export function erstelleUI(G) {
       const t = el('table', 'hilfeTabelle');
       const zeilen = G.istMobil
         ? [['Joystick', 'Linke Bildschirmhälfte: Finger auflegen und ziehen'], ['Kamera', 'Rechte Bildschirmhälfte wischen'], ['✋', 'Sammeln, Gebäude öffnen, Truhe öffnen'], ['⚔️', 'Angreifen (gedrückt halten), jeder dritte Hieb ist stärker'], ['💨', 'Ausweichrolle, dabei bist du kurz unverwundbar'], ['🏃', 'Rennen an/aus'], ['🔨', 'Baumenü'], ['🗺️', 'Karte: aufs Dorf oder eine eigene Burg tippen zum Reisen'], ['Aufgabe', 'Antippen öffnet das Aufgabenbuch'], ['Befehle', 'Angreifen, Folgen, Rückzug in der Statusbox']]
-        : [['W A S D', 'Laufen'], ['Shift', 'Rennen'], ['Maus', 'Kamera drehen (Klick ins Bild sperrt die Maus, rechte Maustaste geht auch)'], ['Mausrad', 'Zoomen'], ['E', 'Sammeln, Gebäude öffnen, Truhe öffnen, Burg ansehen'], ['F / Linksklick', 'Angreifen, jeder dritte Hieb ist stärker'], ['Leertaste', 'Ausweichrolle, dabei bist du kurz unverwundbar'], ['B', 'Baumenü'], ['R', 'Beim Bauen drehen'], ['M', 'Karte: aufs Dorf oder eine eigene Burg klicken zum Reisen'], ['J', 'Aufgabenbuch'], ['1 / 2 / 3', 'Truppen: Angreifen, Folgen, Rückzug'], ['Esc', 'Menü, Fenster schliessen']];
+        : [['W A S D', 'Laufen'], ['Shift', 'Rennen'], ['Maus', 'Kamera drehen (Klick ins Bild sperrt die Maus, rechte Maustaste geht auch)'], ['Mausrad', 'Zoomen'], ['E', 'Sammeln, Gebäude öffnen, Truhe öffnen, Burg ansehen'], ['F / Linksklick', 'Angreifen, jeder dritte Hieb ist stärker'], ['Leertaste', 'Ausweichrolle, dabei bist du kurz unverwundbar'], ['B', 'Baumenü'], ['R', 'Beim Bauen drehen'], ['M', 'Karte: aufs Dorf oder eine eigene Burg klicken zum Reisen'], ['J', 'Aufgabenbuch'], ['Z', 'Letzten Abriss zurücknehmen (kurz nach dem Abreissen)'], ['1 / 2 / 3', 'Truppen: Angreifen, Folgen, Rückzug'], ['Esc', 'Menü, Fenster schliessen']];
       for (const [a, b] of zeilen) {
         const tr = el('tr');
         tr.append(el('td', '', a), el('td', '', b));
@@ -389,7 +426,26 @@ export function erstelleUI(G) {
       zu.addEventListener('click', schliesseDialog);
       r.append(laden, dateiKnopf, zu);
       box.append(r, fehler, datei);
+      const sicherung = G.speicher.sicherung();
+      if (sicherung) {
+        const ab = el('div', 'abschnitt');
+        ab.append(el('p', 'klein', `Im Browser liegt eine Sicherung vom ${zeitpunkt(sicherung.gespeichertUm)}. Beim Laden tauscht sie den Platz mit deinem aktuellen Spielstand.`));
+        const k = el('button', '', '↩️ Sicherung laden');
+        k.addEventListener('click', () => {
+          schliesseDialog();
+          G.speicher.sichern();
+          G.starteSpiel(sicherung);
+          ui.toast('Sicherung geladen.');
+        });
+        ab.append(k);
+        box.append(ab);
+      }
     });
+  };
+
+  const zeitpunkt = (um) => {
+    const d = new Date(um);
+    return `${d.toLocaleDateString('de-DE')} ${d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`;
   };
 
   // ------------------------------------------------------------ Menüs
@@ -400,10 +456,9 @@ export function erstelleUI(G) {
     if (hat) {
       const s = G.speicher.laden();
       if (s) {
-        const d = new Date(s.gespeichertUm);
-        info = `Letzter Spielstand: ${d.toLocaleDateString('de-DE')} ${d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`;
+        info = `Letzter Spielstand: ${zeitpunkt(s.gespeichertUm)}`;
       } else {
-        info = 'Der gespeicherte Spielstand ist beschädigt.';
+        info = `Der gespeicherte Spielstand ist beschädigt.${G.speicher.sicherung() ? ' Unter „Spielstand importieren“ kannst du die Sicherung laden.' : ''}`;
         $('mFortsetzen').disabled = true;
       }
     }
@@ -517,6 +572,8 @@ export function erstelleUI(G) {
     G.sound.init();
     const c = e.code;
     if (c === 'Escape') {
+      // Esc hat gerade die Maus freigegeben und dadurch schon die Pause geöffnet
+      if (performance.now() - G.spieler.zeigerVerlorenUm < 400) return;
       if (ui.dialogOffen()) schliesseDialog();
       else if (G.karte.istOffen) G.karte.schliesse();
       else if (ui.panelOffen()) ui.schliessePanel();
@@ -558,6 +615,7 @@ export function erstelleUI(G) {
       G.spieler.ausweichen();
       return;
     }
+    if (c === 'KeyZ' || c === 'KeyY') { G.dorf.abrissZuruecknehmen(); return; }
     if (c === 'Digit1' || c === 'Numpad1') G.kampf.setzeBefehl('angriff');
     if (c === 'Digit2' || c === 'Numpad2') G.kampf.setzeBefehl('folgen');
     if (c === 'Digit3' || c === 'Numpad3') G.kampf.setzeBefehl('rueckzug');
@@ -651,7 +709,9 @@ export function erstelleUI(G) {
     octx.stroke();
     // Zeigt der Pfeil nach unten, steht die Schrift über der Marke
     const ty = pfeil !== null && Math.sin(pfeil) > 0.35 ? yy - 40 : yy + 21;
-    octx.fillRect(x - breite / 2, ty, breite, 19);
+    // Am schmalen Handybildschirm rückt die Schrift neben die Marke, statt am Rand abgeschnitten zu werden
+    const tx = Math.max(breite / 2 + 4, Math.min(b - breite / 2 - 4, x));
+    octx.fillRect(tx - breite / 2, ty, breite, 19);
     if (pfeil !== null) {
       octx.save();
       octx.translate(x, yy);
@@ -666,7 +726,7 @@ export function erstelleUI(G) {
       octx.restore();
     }
     octx.fillStyle = '#fff';
-    octx.fillText(text, x, ty + 14);
+    octx.fillText(text, tx, ty + 14);
     octx.font = '17px system-ui, sans-serif';
     octx.fillText(z.symbol, x, yy + 6);
   }

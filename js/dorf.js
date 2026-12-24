@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { CONFIG, ROHSTOFFE, ROHSTOFF_NAME, ROHSTOFF_SYMBOL } from './config.js';
 import { MAT, gebaeudeModell, geruestModell } from './modelle.js';
 import { kostenText, zeitText, zahl, el, smoothstep } from './hilfe.js';
+import { streckeTrifft } from './umweg.js';
 
 const Z = CONFIG.dorf.zelle;
 const NIVEAU = CONFIG.welt.dorfNiveau;
@@ -70,6 +71,8 @@ export function erstelleDorf(G) {
     return r;
   };
   dorf.kaserneStufe = () => fertige('kaserne').reduce((m, b) => Math.max(m, b.stufe), 0);
+  // Wie viel schneller ausgebildet wird, alle Kasernen zusammen (1 = Kaserne auf Stufe 1)
+  dorf.kaserneTempo = () => fertige('kaserne').reduce((s, b) => s + CONFIG.gebaeude.kaserne.tempo[b.stufe - 1], 0);
 
   // Produktion pro Sekunde je Rohstoff
   dorf.produktion = () => {
@@ -247,6 +250,7 @@ export function erstelleDorf(G) {
   dorf.laden = (st) => {
     for (const id of [...objekte.keys()]) entferneObjekt(id);
     gebrochen.clear();
+    abriss = null;
     dorf.abbrechen();
     if (!st.gebaeude.some((b) => b.typ === 'rathaus')) {
       // Rathaus fehlt (z. B. bei einem kaputten Spielstand): wieder in die Mitte setzen
@@ -420,17 +424,43 @@ export function erstelleDorf(G) {
     return { ok: true };
   };
 
-  dorf.upgrade = (b) => {
-    const k = dorf.kannUpgraden(b);
-    if (!k.ok) { G.ui.toast(k.grund); G.sound.spiele('fehler'); return; }
+  function beginneAusbau(b) {
     G.bezahle(dorf.kosten(b.typ, b.stufe + 1));
     b.zielStufe = b.stufe + 1;
     b.bauEnde = Date.now() + dorf.bauzeit(b.typ, b.zielStufe) * 1000;
     baueObjekt(b);
+  }
+
+  dorf.upgrade = (b) => {
+    const k = dorf.kannUpgraden(b);
+    if (!k.ok) { G.ui.toast(k.grund); G.sound.spiele('fehler'); return; }
+    beginneAusbau(b);
     G.sound.spiele('bauen');
     G.speichern();
   };
 
+  // Alle Mauern der niedrigsten Stufe auf einmal: welche Stufe, wie viele es sind und wie viele bezahlbar sind
+  dorf.mauerAusbau = () => {
+    const frei = fertige('mauer').filter((b) => !b.bauEnde && b.stufe < 5 && b.stufe < dorf.rathausStufe());
+    if (!frei.length) return null;
+    const stufe = Math.min(...frei.map((b) => b.stufe)) + 1;
+    const liste = frei.filter((b) => b.stufe === stufe - 1);
+    const einzeln = dorf.kosten('mauer', stufe);
+    const n = Math.min(liste.length, ...Object.keys(einzeln).map((r) => Math.floor(G.state.rohstoffe[r] / einzeln[r])));
+    const kosten = {};
+    for (const r of Object.keys(einzeln)) kosten[r] = einzeln[r] * Math.max(1, n);
+    return { stufe, gesamt: liste.length, n, kosten, liste };
+  };
+  dorf.alleMauernAusbauen = () => {
+    const m = dorf.mauerAusbau();
+    if (!m || m.n < 1) { G.ui.toast('Zu wenig Rohstoffe'); G.sound.spiele('fehler'); return; }
+    for (const b of m.liste.slice(0, m.n)) beginneAusbau(b);
+    G.sound.spiele('bauen');
+    G.ui.toast(`🧱 ${m.n} ${m.n === 1 ? 'Mauer wird' : 'Mauern werden'} auf Stufe ${m.stufe} ausgebaut …`);
+    G.speichern();
+  };
+
+  let abriss = null; // letzter Abriss, solange er sich zurücknehmen lässt
   dorf.abreissen = (b) => {
     if (b.typ === 'rathaus') return;
     const erstattung = {};
@@ -440,6 +470,28 @@ export function erstelleDorf(G) {
     entferneObjekt(b.id);
     G.rohstoffHinzu(erstattung, undefined, undefined, undefined, true);
     G.sound.spiele('abriss');
+    const sek = CONFIG.dorf.abrissRueckgaengig;
+    abriss = { b, erstattung, bis: Date.now() + sek * 1000 };
+    G.ui.toast(`${cfgVon(b.typ).name} abgerissen.`, sek, { text: `↩️ Rückgängig${G.istMobil ? '' : ' (Z)'}`, fn: dorf.abrissZuruecknehmen });
+    G.speichern();
+  };
+
+  // Stellt das zuletzt abgerissene Gebäude wieder hin, die Erstattung wird dabei zurückgezahlt
+  dorf.abrissZuruecknehmen = () => {
+    const a = abriss;
+    if (!a || Date.now() > a.bis || G.modus !== 'spiel') return;
+    const { b } = a;
+    let grund = null;
+    if (!platzFrei(b.typ, b.gx, b.gz, b.rot, null)) grund = 'Der Platz ist inzwischen belegt.';
+    else if (dorf.anzahl(b.typ) >= dorf.maxAnzahl(b.typ)) grund = 'Davon steht schon die erlaubte Anzahl.';
+    else if (!G.kannBezahlen(a.erstattung)) grund = 'Die erstatteten Rohstoffe sind schon ausgegeben.';
+    if (grund) { G.ui.toast(grund); G.sound.spiele('fehler'); return; }
+    abriss = null;
+    G.bezahle(a.erstattung);
+    gb().push(b);
+    baueObjekt(b);
+    G.ui.toast(`${cfgVon(b.typ).symbol} ${cfgVon(b.typ).name} steht wieder.`);
+    G.sound.spiele('bauen');
     G.speichern();
   };
 
@@ -476,7 +528,7 @@ export function erstelleDorf(G) {
     if (typ === 'rathaus') return `📦 ${zahl(c.lagerBasis[stufe - 1])} Lagerplatz, 👥 ${c.einwohner[stufe - 1]} Einwohner, ❤️ ${CONFIG.spieler.leben + CONFIG.spieler.lebenProRathausStufe * (stufe - 1)} Leben für dich, Gebäude bis Stufe ${stufe}`;
     if (typ === 'kaserne') {
       const frei = Object.values(CONFIG.truppen).filter((t) => t.kaserne <= stufe).map((t) => t.name);
-      return `Bildet aus: ${frei.join(', ')}`;
+      return `Bildet aus: ${frei.join(', ')} · ⏱ Tempo ×${c.tempo[stufe - 1].toLocaleString('de-DE')}`;
     }
     if (typ === 'mauer') return `🧱 ${CONFIG.ueberfall.mauerLeben[stufe - 1]} Haltbarkeit bei Überfällen, ❤️ +${(c.lebenBonusProStufe * stufe * 100).toLocaleString('de-DE', { minimumFractionDigits: 1 })} % Leben für Truppen`;
     if (typ === 'wachturm') {
@@ -544,6 +596,24 @@ export function erstelleDorf(G) {
         const p = dorf.produktion();
         info.append(el('p', '', `Produktion pro Minute: ${ROHSTOFFE.map((r) => `${ROHSTOFF_SYMBOL[r]} ${Math.round(p[r] * 60)}`).join('  ')}`));
         box.append(abschnitt, info);
+      }
+
+      if (b.typ === 'mauer') {
+        const abschnitt = el('div', 'abschnitt');
+        abschnitt.append(el('h3', '', 'Alle Mauern'));
+        const alle = gb().filter((x) => x.typ === 'mauer');
+        const stufen = [1, 2, 3, 4, 5].map((s) => [s, alle.filter((x) => x.stufe === s).length]).filter(([, n]) => n);
+        abschnitt.append(el('p', '', `${alle.length} Mauern${stufen.length ? ` · ${stufen.map(([s, n]) => `Stufe ${s}: ${n}`).join(' · ')}` : ''}`));
+        const m = dorf.mauerAusbau();
+        if (m) {
+          const wie = m.n < 1 || m.n === m.gesamt ? `${m.gesamt}` : `${m.n} von ${m.gesamt}`;
+          const kn = el('button', 'gross', `⬆️ ${wie} auf Stufe ${m.stufe} ausbauen  ${kostenText(m.kosten)}`);
+          kn.disabled = m.n < 1;
+          kn.addEventListener('click', () => { dorf.alleMauernAusbauen(); G.ui.panelNeu(); });
+          abschnitt.append(kn);
+          if (m.n < 1) abschnitt.append(el('div', 'grund', 'Zu wenig Rohstoffe für eine Mauer'));
+        }
+        box.append(abschnitt);
       }
 
       let kasernenTicker = null;
@@ -642,6 +712,13 @@ export function erstelleDorf(G) {
       schiebeAusBox(pos, r, b.minX, b.maxX, b.minZ, b.maxZ);
     }
   };
+  // Ist der gerade Weg frei von Gebäuden? Eigene Mauern zählen nicht, darüber wird geklettert.
+  dorf.linieFrei = (a, b, r) => {
+    for (const x of aktuelleBoxen()) {
+      if (!x.mauer && streckeTrifft(a.x, a.z, b.x, b.z, x.minX - r, x.maxX + r, x.minZ - r, x.maxZ + r)) return false;
+    }
+    return true;
+  };
   // Wie hoch eine Figur gerade auf einer Mauer steht (0 = am Boden)
   dorf.kletterHoehe = (pos) => {
     if (Math.abs(pos.x) > 50 || Math.abs(pos.z) > 50) return 0;
@@ -699,24 +776,27 @@ export function erstelleDorf(G) {
 
   // ------------------------------------------------------------ Update
   let prodTimer = 0;
+  function meldeFertig(typ, neu, stufe) {
+    const c = cfgVon(typ);
+    G.ui.toast(neu ? `${c.symbol} ${c.name} ist fertig!` : `${c.symbol} ${c.name} ist jetzt Stufe ${stufe}!`);
+  }
   dorf.update = (dt) => {
     const jetzt = Date.now();
+    const fertigeMauern = [];
+    let etwasFertig = false;
     for (const b of gb()) {
       if (b.bauEnde && jetzt >= b.bauEnde) {
         const neu = b.stufe === 0;
         b.stufe = b.zielStufe;
         b.bauEnde = 0;
         baueObjekt(b);
-        const c = cfgVon(b.typ);
-        G.ui.toast(neu ? `${c.symbol} ${c.name} ist fertig!` : `${c.symbol} ${c.name} ist jetzt Stufe ${b.stufe}!`);
-        G.sound.spiele('fertig');
+        etwasFertig = true;
+        if (b.typ === 'mauer') fertigeMauern.push({ neu, stufe: b.stufe });
+        else meldeFertig(b.typ, neu, b.stufe);
         const m = mitte(b.typ, b.gx, b.gz, b.rot);
         G.effekte.funken(m.x, NIVEAU + 2.5, m.z, { farben: [0xffd24a, 0xfff3b0, 0xffffff], anzahl: b.typ === 'mauer' ? 6 : 26, tempo: 5, hoch: 6, groesse: 0.18, streuung: 3, dauer: 1.1 });
         G.effekte.staub(m.x, m.z, b.typ === 'mauer' ? 1 : 5, 0.6);
-        G.ui.panelNeu();
-        G.pruefeTutorial();
         if (b.typ === 'wachturm') G.karte.dorfAufdecken();
-        G.speichern();
       } else if (b.bauEnde && b.stufe === 0) {
         const o = objekte.get(b.id);
         if (o) {
@@ -724,6 +804,15 @@ export function erstelleDorf(G) {
           o.mesh.scale.y = 0.15 + 0.85 * Math.min(1, 1 - (b.bauEnde - jetzt) / gesamt);
         }
       }
+    }
+    if (etwasFertig) {
+      // Viele Mauern auf einmal geben nur eine Meldung
+      if (fertigeMauern.length === 1) meldeFertig('mauer', fertigeMauern[0].neu, fertigeMauern[0].stufe);
+      else if (fertigeMauern.length) G.ui.toast(`🧱 ${fertigeMauern.length} Mauern sind fertig!`);
+      G.sound.spiele('fertig');
+      G.ui.panelNeu();
+      G.pruefeTutorial();
+      G.speichern();
     }
     ausbauTimer -= dt;
     if (ausbauTimer <= 0) {

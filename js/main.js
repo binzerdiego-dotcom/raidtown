@@ -195,13 +195,20 @@ G.pruefeTutorial = () => {
   G.ui.aktualisiereAufgabe();
 };
 
+let speicherWarnung = false; // nur einmal melden, nicht alle 15 Sekunden
 G.speichern = () => {
   if (G.modus !== 'spiel' && G.modus !== 'pause') return false;
   G.spieler.speichern(G.state);
   G.kampf.speichern(G.state);
   G.karte.speichern(G.state);
   G.state.zeit = G.welt.zeit;
-  return G.speicher.speichern(G.state);
+  const ok = G.speicher.speichern(G.state);
+  if (!ok && !speicherWarnung) {
+    speicherWarnung = true;
+    G.ui.toast('⚠️ Dein Browser lässt das Speichern nicht zu (privates Fenster oder Speicher voll). Sichere den Spielstand im Menü mit „Spielstand exportieren“.', 10);
+  }
+  if (ok) speicherWarnung = false;
+  return ok;
 };
 
 // ------------------------------------------------------------ Interaktion
@@ -333,7 +340,8 @@ function schleife() {
       G.welt.update(dt, G.spieler.pos);
       G.leben.update(dt, G.spieler.pos);
       G.effekte.update(dt);
-      G.sound.umgebung(dt, G.welt.tageslicht > 0.4, G.spieler.pos.y < 2.2);
+      G.sound.umgebung(dt, G.welt.tageslicht > 0.4, G.spieler.pos.y < 2.2, G.wetter.staerke > 0.3 ? G.wetter.art : null);
+      G.state.statistik.spielzeit = (Number(G.state.statistik.spielzeit) || 0) + dt;
       interaktionTimer -= dt;
       if (interaktionTimer <= 0) {
         interaktionTimer = 0.15;
@@ -360,6 +368,7 @@ function schleife() {
     // Nach welt.update(), denn das Wetter färbt Himmel und Nebel ein
     G.wetter.update(G.modus === 'pause' ? dt * 0.2 : dt, G.modus === 'menue' ? menueZiel : G.spieler.pos);
     if (G.modus === 'spiel') G.lava.update(dt, G.spieler.pos);
+    G.sound.windklang(dt, G.modus === 'spiel' ? G.wetter.art : null, G.wetter.staerke);
     G.ui.update(dt);
     G.stimmung.update(G.modus === 'pause' ? dt * 0.2 : dt, G.modus === 'menue' ? menueZiel : G.spieler.pos);
   } catch (e) {

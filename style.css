@@ -176,7 +176,7 @@ button.aktiv { background: linear-gradient(180deg, #3aa85a, #26763c); border-col
 #heldText { font-size: 12px; margin: 4px 2px 0; opacity: 0.9; }
 #armee { font-size: 13px; margin: 6px 2px; min-height: 18px; }
 #befehle { display: flex; gap: 4px; }
-#befehle button { flex: 1; padding: 6px 4px; font-size: 12px; }
+#befehle button { flex: 1 1 auto; padding: 6px 3px; font-size: 11.5px; white-space: nowrap; }
 
 #hinweis {
   position: absolute;
@@ -256,6 +256,7 @@ button.aktiv { background: linear-gradient(180deg, #3aa85a, #26763c); border-col
   transition: opacity 0.4s;
 }
 .toast.weg { opacity: 0; }
+.toast button { margin-left: 10px; padding: 5px 12px; pointer-events: auto; }
 @keyframes toastRein { from { transform: translateY(-10px); opacity: 0; } to { transform: none; opacity: 1; } }
 
 #grosseMeldung {
@@ -313,7 +314,7 @@ button.aktiv { background: linear-gradient(180deg, #3aa85a, #26763c); border-col
 .abschnitt h3 { margin: 0 0 6px; font-size: 15px; color: var(--gold); }
 .knopfReihe { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
 .knopfReihe button { flex: 1; min-width: 100px; }
-#panelInhalt > button.gross { width: 100%; margin-top: 6px; }
+#panelInhalt > button.gross, #panelInhalt .abschnitt > button.gross { width: 100%; margin-top: 6px; }
 .balken { height: 12px; background: rgba(0, 0, 0, 0.4); border-radius: 6px; overflow: hidden; margin: 6px 0 3px; }
 .balken .fuell { height: 100%; background: linear-gradient(90deg, #f2c230, #ffe58a); }
 .bauStatus { margin: 8px 0; }
@@ -331,12 +332,17 @@ button.aktiv { background: linear-gradient(180deg, #3aa85a, #26763c); border-col
 .truppenKarte .symbol { font-size: 28px; text-align: center; }
 .truppenKarte .name { font-weight: 700; }
 .truppenKarte button { font-size: 12px; padding: 6px 8px; min-width: 96px; }
+.truppenKnoepfe { display: flex; flex-direction: column; gap: 5px; }
+.truppenKnoepfe .reihe { display: flex; gap: 5px; }
+.truppenKnoepfe .reihe button { flex: 1; min-width: 0; padding: 7px 4px; }
 .truppenKarte .grund { grid-column: 1 / -1; }
 .truppenKarte.gesperrt .symbol { filter: grayscale(1); }
 .aufgabeKarte { background: rgba(0, 0, 0, 0.2); border-radius: 10px; padding: 8px 10px; margin-top: 8px; }
 .aufgabeKarte.aktuell { border: 1px solid var(--gold); }
 .aufgabeKarte .name { font-weight: 700; }
-.schlange { margin-top: 8px; font-size: 13px; }
+.schlange { margin-top: 8px; font-size: 13px; display: flex; flex-wrap: wrap; gap: 5px; }
+.schlange > div { flex-basis: 100%; }
+.schlange button { font-size: 12px; padding: 6px 9px; white-space: nowrap; }
 .werteTabelle { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 14px; }
 .werteTabelle td { padding: 4px 6px; border-bottom: 1px solid rgba(255, 255, 255, 0.08); }
 .werteTabelle td:first-child { opacity: 0.75; width: 38%; }
