@@ -294,6 +294,7 @@ export function erstelleKampf(G) {
     setzeBefehl('folgen');
     G.state.statistik.burgen = (G.state.statistik.burgen || 0) + 1;
     G.effekte.funken(G.spieler.pos.x, G.spieler.pos.y + 2, G.spieler.pos.z, { farben: [0xffd24a, 0xc8473a, 0x3a6fc0, 0xffffff], anzahl: 70, tempo: 9, hoch: 11, groesse: 0.2, dauer: 2, streuung: 3 });
+    if (kampf.burgen.every((x) => x.erobert)) G.effekte.feuerwerk(14);
     G.held.ep(b.stufe * CONFIG.held.epProBurgstufe);
     G.pruefeTutorial();
     G.speichern();

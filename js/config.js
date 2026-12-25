@@ -176,9 +176,16 @@ export const CONFIG = {
       tempo: [1, 1.2, 1.45, 1.75, 2.2], // so viel schneller geht die Ausbildung, mehrere Kasernen zählen zusammen
     },
     mauer: {
-      name: 'Mauer', symbol: '🧱', beschreibung: 'Hält Banditen bei Überfällen auf. Lass eine Lücke, damit alle dort durch müssen. Jede Mauerstufe gibt deinen Truppen etwas mehr Leben (höchstens +25 %).',
+      name: 'Mauer', symbol: '🧱', beschreibung: 'Hält Banditen bei Überfällen auf. Lass eine Lücke oder baue ein Dorftor, damit alle dort durch müssen. Jede Mauerstufe gibt deinen Truppen etwas mehr Leben (höchstens +25 %).',
       groesse: [1, 1], kosten: { holz: 6, stein: 2 }, kostenFaktor: 1.8,
       bauzeit: 1, bauzeitFaktor: 1.3, max: [20, 40, 60, 80, 100], lebenBonusProStufe: 0.004, lebenBonusMax: 0.25,
+      sperre: true, // hält Banditen auf, eigene Leute kommen durch
+    },
+    tor: {
+      name: 'Dorftor', symbol: '🚪', beschreibung: 'Schliesst die Lücke in der Mauer. Deine Leute gehen hindurch. Bei Überfällen schliesst es sich, und Banditen schlagen lieber auf das Tor ein als auf Mauern: So weisst du, wo sie angreifen.',
+      groesse: [1, 1], kosten: { holz: 30, stein: 12 }, kostenFaktor: 1.8,
+      bauzeit: 4, bauzeitFaktor: 1.4, max: [1, 2, 2, 3, 4],
+      sperre: true,
     },
     wachturm: {
       name: 'Wachturm', symbol: '🗼', beschreibung: 'Schiesst bei Überfällen auf Banditen und deckt die Karte rund ums Dorf auf. Der höchste Turm gibt deinen Truppen mehr Schaden.',
@@ -301,6 +308,7 @@ export const CONFIG = {
     anteilProBandit: 0.025,
     anteilHoechstens: 0.15,
     mauerLeben: [60, 110, 170, 240, 320],
+    torLeben: [85, 155, 240, 340, 450],
     turm: { reichweite: 20, reichweiteProStufe: 3, schaden: 6, schadenProStufe: 4, pause: 1.6, hoehe: [4.8, 5.2, 6.6, 8.1, 9.6] },
     beute: { gold: 25, holz: 30, stein: 20, nahrung: 30 },
     bonusOhneVerlust: 1.5,

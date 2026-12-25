@@ -117,6 +117,8 @@ export function erstelleKarte(G) {
   const gross = document.getElementById('grosseKarte');
   const grossCtx = gross.getContext('2d');
   const ansicht = document.getElementById('kartenAnsicht');
+  const kopf = ansicht.querySelector('.kartenKopf');
+  const info = document.getElementById('kartenInfo');
   let offen = false;
   let grossLayout = null;
 
@@ -255,7 +257,9 @@ export function erstelleKarte(G) {
   function zeichneGross() {
     if (nebelGeaendert) zeichneNebel();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const groesse = Math.floor(Math.min(window.innerWidth * 0.94, window.innerHeight * 0.84));
+    // Titel und Text darunter müssen auch auf einem quer gehaltenen Handy noch ins Bild passen
+    const rest = window.innerHeight - kopf.offsetHeight - info.offsetHeight - 24;
+    const groesse = Math.floor(Math.min(window.innerWidth * 0.94, window.innerHeight * 0.84, rest));
     if (gross.width !== groesse * dpr) {
       gross.width = groesse * dpr;
       gross.height = groesse * dpr;
@@ -333,11 +337,11 @@ export function erstelleKarte(G) {
       offen = true;
       G.spieler.loeseZeiger();
       ansicht.classList.remove('versteckt');
-      zeichneGross();
       const entdeckt = G.kampf.burgen.filter((b) => b.entdeckt).length;
       const erobert = G.kampf.burgen.filter((b) => b.erobert).length;
-      document.getElementById('kartenInfo').textContent =
+      info.textContent =
         `Burgen entdeckt: ${entdeckt} / ${G.kampf.burgen.length} · erobert: ${erobert} · Insel erkundet: ${Math.round(karte.prozent())} %  ·  Tippe auf eine Burg für Infos, aufs Dorf zum Reisen, auf eine freie Stelle für einen Wegpunkt`;
+      zeichneGross();
       G.sound.spiele('klick');
     },
     schliesse() {

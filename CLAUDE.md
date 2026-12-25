@@ -10,6 +10,8 @@ An diesem Repository arbeiten zwei Personen mit eigenen Claude-Accounts. Diese D
 
 Nach jeder Änderung aktualisieren: erledigte Schritte abhaken, Offenes ehrlich notieren.
 
+Dorftor und Effekte (erledigt): Dorftor in 5 Stufen, das sich bei Überfällen und nachts schliesst und die Banditen auf sich zieht. Bäume kippen beim Fällen um, Feuerwerk nach der letzten Burg, klare Meldung, wenn ein Ausbau mehr kostet, als ins Lager passt (Rathaus Stufe 4), grosse Karte passt auf dem Handy im Querformat ganz ins Bild. Geprüft mit Playwright in Chromium: Tutorial, Tor bauen, ausbauen, drehen, verschieben, abreissen und zurücknehmen, Durchgehen in allen 4 Richtungen, Überfälle mit Tor, mit Lücke und mit geschlossener Mauer, alle 5 Baumarten, Burg der Stufe 1 und 3, Spielende, Spielstände aus Version 1 und 2, Export, Import, kaputter Spielstand, Pixel-7-Emulator hoch und quer. Neue Töne sind nur auf Fehler geprüft, nicht angehört.
+
 Feinschliff (erledigt): Truppen finden um Burgen und durchs Dorf (vorher blieben sie an Mauern hängen, ein Angriff von hinten machte keinen Schaden), kämpfen in der Burg weiter, auch wenn der Spieler draussen steht, wehren sich beim Folgen gegen Schützen und verdecken die Figur nicht mehr. Kaserne: 5 auf einmal, Ausbildung abbrechen, Truppen entlassen, höhere Stufen bilden schneller aus. Alle Mauern auf einmal ausbauen, Abriss zurücknehmen (12 Sekunden, Taste Z). Fünf neue Aufgaben, Abschluss mit Bilanz nach der letzten Burg. Sicherung im Import-Fenster zurückholen, Warnung, wenn der Browser nicht speichern kann. Maus sperrt sich nach jedem Fenster von selbst wieder, Vollbild, Wind in Schnee, Sand und Asche. Geprüft mit Playwright in Chromium: Tutorial, alle 10 Burgen (jede Himmelsrichtung kam vor), alle 19 Lager, 3 Überfälle, Neuladen mitten im Überfall, Rückzug, Niederlage, Spielende, alter und kaputter Spielstand, Export, Import, Pixel-7-Emulator hoch und quer.
 
 Grafik und Stimmung (erledigt): Himmel mit Sonne und Mond, neues Meer, Dorfwege, Laternen, Wind, Blumenwiesen, Tiere, Schaudorf hinter dem Startmenü. Reine Dekoration, der Spielstand hat sich nicht geändert. Geprüft mit Playwright in Chromium: Tutorial, 94 Gebäude gebaut, verschoben, gedreht und abgerissen, alle 5 Burgen, Lager, Truhe, Niederlage, Speichern, Import, alter und kaputter Spielstand, Pixel-7-Emulator hoch und quer. Im Software-Rendering braucht ein Bild auf "niedrig" etwa ein Drittel länger als vorher. Auf einer echten Grafikkarte und auf einem echten Handy ist das noch nicht gemessen.
@@ -85,7 +87,7 @@ Neue Gebiete (erledigt): Frostland im Norden, Wüste im Südwesten, Vulkan im S�
 | `js/aufgaben.js` | Aufgaben nach dem Tutorial, Aufgabenbuch, Wegweiser, Bilanz und Spielende |
 | `js/reise.js` | Schnellreise ins Dorf und zu eigenen Burgen |
 | `js/leben.js` | Bewohner, Schornsteinrauch, Lagerfeuer (nur Dekoration) |
-| `js/effekte.js` | Funken, Staub, Rauch, Warnkreise, Kamerawackeln |
+| `js/effekte.js` | Funken, Staub, Rauch, Warnkreise, fallende Bäume, Feuerwerk, Kamerawackeln |
 | `js/ui.js` | Menüs, Anzeigen, Tutorial |
 | `js/speichern.js` | Laden, Speichern, Export, Import |
 | `js/sound.js` | Geräusche und Musik |
@@ -105,6 +107,7 @@ Neue Gebiete (erledigt): Frostland im Norden, Wüste im Südwesten, Vulkan im S�
 - Neues Wetter: Werte in `CONFIG.wetter`, das Windgeräusch dazu in `CONFIG.windklang`.
 - Wegsuche ist teuer: `wegpunkt()` in `js/kampf.js` merkt sich den Weg jeder Truppe für etwa 0,2 Sekunden. Nicht pro Bild neu rechnen, sonst ruckelt es mit grossen Trupps.
 - Mauern: Spieler, Truppen und Bewohner klettern darüber, nur Banditen werden aufgehalten. So kann sich niemand selbst einsperren.
+- `sperre: true` in `CONFIG.gebaeude` heisst: hält nur Banditen auf (Mauer und Dorftor). Durch das Tor gehen eigene Leute am Boden hindurch. Für Banditen ist es auf dem Weg billiger als jede Mauer (`kosten()` in `js/ueberfall.js`), deshalb greifen sie dort an. Ohne Tor im Dorf gelten die alten Kosten.
 - Zum Untersuchen im Browser: `window.__G` enthält den ganzen Spielzustand.
 
 ## Spieldesign
@@ -128,7 +131,7 @@ Neue Gebiete (erledigt): Frostland im Norden, Wüste im Südwesten, Vulkan im S�
 
 ### Dorf
 - Rohstoffe: Holz, Stein, Nahrung, Gold.
-- Gebäude: Rathaus, Haus, Holzfäller, Steinbruch, Bauernhof, Goldmine, Lager, Kaserne, Mauer, Wachturm.
+- Gebäude: Rathaus, Haus, Holzfäller, Steinbruch, Bauernhof, Goldmine, Lager, Kaserne, Mauer, Dorftor, Wachturm.
 - Frei auf einem Raster platzieren, drehen, verschieben. Vorschau grün = möglich, rot = blockiert.
 - 5 Stufen pro Gebäude. Die Rathausstufe begrenzt alle anderen.
 - Grundstück in Schritten gegen Gold vergrössern.
@@ -141,7 +144,8 @@ Neue Gebiete (erledigt): Frostland im Norden, Wüste im Südwesten, Vulkan im S�
 ### Überfälle
 - Ab der ersten eroberten Burg kommen jede zweite Nacht Banditen, mit Vorwarnung und Himmelsrichtung. Nie während eines Burgangriffs. In den Einstellungen abschaltbar.
 - Sie laufen zum Rathaus, stehlen zusammen höchstens 15 % der Vorräte und fliehen. Wer einen fliehenden Banditen erwischt, bekommt die Beute zurück.
-- Mauern halten sie auf, eine Lücke lenkt sie um, Wachtürme schiessen auf sie. Kein Gebäude geht dauerhaft kaputt, eingerissene Mauern stehen danach wieder.
+- Mauern halten sie auf, eine Lücke lenkt sie um, Wachtürme schiessen auf sie. Kein Gebäude geht dauerhaft kaputt, eingerissene Mauern und Tore stehen danach wieder.
+- Ist die Mauer rundum zu, greifen sie das Dorftor an. Es hält mehr aus als eine Mauer der gleichen Stufe. So bestimmt der Spieler, wo gekämpft wird.
 
 ### Held und Aufgaben
 - Erfahrung für besiegte Gegner, Burgen, Truhen und abgewehrte Überfälle. 10 Stufen, jede bringt mehr Schaden und Leben.

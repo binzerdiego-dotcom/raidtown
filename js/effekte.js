@@ -1,9 +1,13 @@
-// Sichtbare Wirkung: Funken und Splitter, Rauch, Schwerthieb, Warnkreise und Kamerawackeln.
+// Sichtbare Wirkung: Funken und Splitter, Rauch, Schwerthieb, Warnkreise, fallende Bäume, Feuerwerk und Kamerawackeln.
 import * as THREE from 'three';
+import { MAT, vegetationsModell } from './modelle.js';
 import { clamp } from './hilfe.js';
 
 const MAX_FUNKEN = 260;
 const MAX_RAUCH = 70;
+const LAUB = { schneetanne: [0xf2f7fb, 0xd5e4ee, 0x4f8a72], aschebaum: [0x3a3634, 0x5a524e, 0xff8a3a], palme: [0x6fae3e, 0x4f8f34], tanne: [0x2f6b3c, 0x3f7f48] };
+const LAUB_SONST = [0x5fae3e, 0x4a9636, 0x7cc04e];
+const FEUERWERK = [[0xffd24a, 0xfff3b0], [0xff5a4a, 0xffb0a0], [0x5fd068, 0xd0ffd4], [0x4f8ef0, 0xc4dcff], [0xd060c0, 0xffd0f4]];
 
 export function erstelleEffekte(G) {
   const scene = G.scene;
@@ -80,6 +84,50 @@ export function erstelleEffekte(G) {
     return k;
   }
 
+  // ------------------------------------------------------------ Bäume, die beim Fällen umkippen
+  const baeume = [];
+  function aktualisiereBaeume(dt) {
+    for (let i = baeume.length - 1; i >= 0; i--) {
+      const b = baeume[i];
+      b.t += dt;
+      const f = Math.min(1, b.t / 0.75);
+      b.mesh.quaternion.setFromAxisAngle(b.achse, f * f * Math.PI * 0.48).multiply(b.steht);
+      if (f >= 1 && !b.liegt) {
+        b.liegt = true;
+        for (const weit of [1.6, 3.2]) {
+          const x = b.k.x + b.rx * weit * b.k.s, z = b.k.z + b.rz * weit * b.k.s;
+          effekte.funken(x, G.welt.hoehe(x, z) + 0.5, z, { farben: LAUB[b.k.art] || LAUB_SONST, anzahl: 9, tempo: 2.6, hoch: 3, groesse: 0.2, streuung: 1.2, dauer: 0.8 });
+          effekte.staub(x, z, 2, 0.4);
+        }
+        G.sound.spiele('baumFaellt');
+      }
+      // Kurz liegen bleiben, dann schrumpfen
+      if (b.t > 1) b.mesh.scale.setScalar(Math.max(0.001, b.k.s * (1 - (b.t - 1) / 0.3)));
+      if (b.t >= 1.3) {
+        scene.remove(b.mesh);
+        baeume.splice(i, 1);
+      }
+    }
+  }
+
+  // ------------------------------------------------------------ Feuerwerk
+  // Jede Rakete zündet im oberen Teil des Bildes und so nah, dass auch in einer Burg keine Mauer davor steht
+  let raketen = 0, raketenTimer = 0;
+  function aktualisiereFeuerwerk(dt) {
+    if (raketen <= 0) return;
+    raketenTimer -= dt;
+    if (raketenTimer > 0) return;
+    raketenTimer = 0.3 + Math.random() * 0.3;
+    raketen--;
+    const cam = G.camera;
+    _p.set((Math.random() - 0.5) * 1.5, 0.3 + Math.random() * 0.5, 0.5).unproject(cam).sub(cam.position).setLength(9 + Math.random() * 4).add(cam.position);
+    _p.y = Math.max(_p.y, G.welt.hoehe(_p.x, _p.z) + 3);
+    effekte.funken(_p.x, _p.y, _p.z, {
+      farben: FEUERWERK[raketen % FEUERWERK.length], anzahl: 46, tempo: 3.6, hoch: 2.4, groesse: 0.15, dauer: 1.5, schwerkraft: 2.5, streuung: 0.5, boden: null,
+    });
+    G.sound.spiele('feuerwerk');
+  }
+
   let wackel = 0;
 
   const effekte = {
@@ -139,6 +187,23 @@ export function erstelleEffekte(G) {
     loescheKreise() {
       for (const k of kreise) { k.t = k.dauer; k.gruppe.visible = false; }
     },
+    // k: gefällter Baum, von: wo die Figur steht. Der Baum kippt von ihr weg.
+    baumFaellt(k, von) {
+      const d = Math.hypot(k.x - von.x, k.z - von.z) || 1;
+      const rx = (k.x - von.x) / d, rz = (k.z - von.z) / d;
+      const mesh = new THREE.Mesh(vegetationsModell(k.art), MAT.vertex);
+      mesh.castShadow = true;
+      mesh.position.set(k.x, k.y - 0.1, k.z);
+      mesh.scale.setScalar(k.s);
+      const steht = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), k.rot);
+      mesh.quaternion.copy(steht);
+      scene.add(mesh);
+      baeume.push({ mesh, k, rx, rz, steht, achse: new THREE.Vector3(rz, 0, -rx), t: 0, liegt: false });
+    },
+    feuerwerk(anzahl) {
+      raketen = anzahl;
+      raketenTimer = 0.4;
+    },
     wackeln(staerke) {
       if (G.einstellungen.wackeln === false) return;
       wackel = Math.max(wackel, staerke);
@@ -152,6 +217,8 @@ export function erstelleEffekte(G) {
       wackel *= Math.exp(-dt * 7);
     },
     update(dt) {
+      aktualisiereBaeume(dt);
+      aktualisiereFeuerwerk(dt);
       aktualisiereTopf(funken, dt);
       aktualisiereTopf(rauch, dt);
       for (const h of hiebe) {

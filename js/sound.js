@@ -116,6 +116,8 @@ export function erstelleSound(G) {
     feindTot: () => ton(320, 0.25, 'square', 0.07, 0, 90),
     truppeTot: () => ton(220, 0.35, 'triangle', 0.12, 0, 70),
     schlag: () => { ton(95, 0.35, 'sine', 0.55, 0, 35); rauschen(0.2, 0.25, 400, 'lowpass'); },
+    baumFaellt: () => { ton(90, 0.3, 'sine', 0.4, 0, 45); rauschen(0.35, 0.22, 1400, 'lowpass', 0, 300); },
+    feuerwerk: () => { rauschen(0.5, 0.2, 2600, 'bandpass', 0, 500); ton(180, 0.25, 'sine', 0.25, 0, 60); },
     abriss: () => rauschen(0.6, 0.4, 1200, 'lowpass', 0, 150),
     erfolg: () => arpeggio([587, 740, 880], 0.08, 'triangle', 0.18, 0.3),
   };
