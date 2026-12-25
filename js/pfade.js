@@ -38,6 +38,7 @@ export function erstellePfade(G) {
     const belegt = new Uint8Array(n * n);
     boxen = [];
     for (const b of G.state.gebaeude) {
+      if (b.typ === 'tor') continue; // Wege führen durch Tore hindurch
       const [w, d] = masse(b);
       for (let x = b.gx; x < b.gx + w; x++) for (let z = b.gz; z < b.gz + d; z++) if (drin(x, z)) belegt[idx(x, z)] = 1;
       boxen.push({ minX: (b.gx - 0.5) * Z, maxX: (b.gx + w - 0.5) * Z, minZ: (b.gz - 0.5) * Z, maxZ: (b.gz + d - 0.5) * Z });
@@ -57,6 +58,13 @@ export function erstellePfade(G) {
     const ziele = [];
     for (const b of G.state.gebaeude) {
       if (b.typ === 'mauer' || b.typ === 'rathaus') continue;
+      if (b.typ === 'tor') {
+        // Der Weg führt durch das Tor und noch ein Stück nach draussen
+        const m = G.dorf.mitte(b), quer = b.rot % 2 === 1;
+        const v = Math.sign(quer ? m.x - mitte.x : m.z - mitte.z) || 1;
+        ziele.push({ m, seiten: [quer ? [b.gx, b.gz, v * 3, 0] : [b.gx, b.gz, 0, v * 3]], breite: cfg.breite, weit: Math.hypot(m.x - mitte.x, m.z - mitte.z) });
+        continue;
+      }
       const [w, d] = masse(b);
       const mx = b.gx + Math.floor((w - 1) / 2), mz = b.gz + Math.floor((d - 1) / 2);
       const seiten = [[mx, b.gz + d, 0, -1], [b.gx + w, mz, -1, 0], [mx, b.gz - 1, 0, 1], [b.gx - 1, mz, 1, 0]];

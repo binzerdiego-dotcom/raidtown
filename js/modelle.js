@@ -489,6 +489,39 @@ const BAUER = {
     }
   },
 
+  // Rahmen des Dorftors, die Flügel kommen aus torFluegelModell()
+  tor(mb, s) {
+    if (s <= 2) {
+      const h = 3.0 + s * 0.3;
+      for (const sx of [-1, 1]) {
+        mb.box(0.36, h, 0.36, sx * 1.3, 0, 0, F.holzDunkel);
+        mb.kegel(0.26, 0.4, sx * 1.3, h, 0, F.holzHell, 6);
+      }
+      mb.box(3.0, 0.3, 0.4, 0, h - 0.6, 0, F.holz);
+      if (s === 2) {
+        mb.dach(3.2, 0.7, 1.4, 0, h - 0.1, 0, 0xa0522d);
+        mb.box(0.7, 0.7, 0.06, 0, h - 1.2, 0.24, F.spieler);
+      }
+    } else {
+      const h = s === 5 ? 4.4 : 3.6;
+      const stein = s >= 5 ? F.steinHell : F.stein;
+      for (const sx of [-1, 1]) {
+        mb.box(0.55, h, 1.4, sx * 1.22, 0, 0, stein);
+        mb.box(0.65, 0.25, 1.5, sx * 1.22, 0, 0, F.steinDunkel);
+      }
+      mb.box(3.0, 0.8, 1.4, 0, h - 0.8, 0, stein);
+      mb.box(3.04, 0.16, 1.44, 0, h - 0.86, 0, F.steinDunkel);
+      if (s >= 4) {
+        for (let i = 0; i < 3; i++) mb.box(0.6, 0.5, 1.4, -1.1 + i * 1.1, h, 0, stein);
+        for (const sz of [-1, 1]) mb.box(0.7, 0.9, 0.05, 0, h - 1.2, sz * 0.74, F.spieler);
+      }
+      if (s >= 5) {
+        for (const sx of [-1, 1]) flagge(mb, sx * 1.3, h, 0, 2, F.gold);
+        for (const sz of [-1, 1]) mb.box(0.7, 0.12, 0.06, 0, h - 0.3, sz * 0.75, F.gold);
+      }
+    }
+  },
+
   wachturm(mb, s) {
     const st = stil(s);
     if (s <= 2) {
@@ -531,6 +564,24 @@ export function gebaeudeModell(typ, stufe) {
     gebaeudeCache.set(key, g);
   }
   return g;
+}
+
+// Ein Flügel des Dorftors, die Angel liegt bei x = 0. angel: Abstand der Angeln von der Tormitte
+const fluegelCache = new Map();
+export function torFluegelModell(stufe) {
+  let f = fluegelCache.get(stufe);
+  if (!f) {
+    const mb = new ModellBauer();
+    const holz = stufe <= 2;
+    const angel = holz ? 1.1 : 0.93, h = holz ? 2.05 + stufe * 0.3 : stufe === 5 ? 3.4 : 2.6;
+    const band = holz ? F.holzDunkel : stufe >= 5 ? F.gold : F.steinDunkel;
+    const brett = angel / 3;
+    for (let i = 0; i < 3; i++) mb.box(brett - 0.02, h - (i % 2) * 0.05, 0.12, brett * (i + 0.5), 0.06, 0, holz ? (i % 2 ? F.holzHell : F.holz) : F.holzDunkel);
+    for (const y of [0.45, h - 0.6]) mb.box(angel - 0.04, 0.16, 0.18, angel / 2, y, 0, band);
+    f = { geo: mb.fertig(), angel };
+    fluegelCache.set(stufe, f);
+  }
+  return f;
 }
 
 const geruestCache = new Map();

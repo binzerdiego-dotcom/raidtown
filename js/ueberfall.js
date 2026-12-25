@@ -26,15 +26,20 @@ export function erstelleUeberfall(G) {
   const erobert = () => G.kampf.burgen.filter((b) => b.erobert).length;
 
   // ------------------------------------------------------------ Wege
-  const istMauer = (b) => b.typ === 'mauer' && b.stufe > 0;
+  const istMauer = (b) => CONFIG.gebaeude[b.typ].sperre && b.stufe > 0;
+  let hatTor = false;
   function kosten(b) {
     if (!istMauer(b)) return Infinity;
     // So teuer, dass jeder Umweg um das Dorf günstiger ist: Mauern fallen nur, wenn es keine Lücke gibt
-    return G.dorf.istGebrochen(b) ? 1 : 70 + b.stufe * 5;
+    // Hat das Dorf ein Tor, ist es deutlich günstiger als jede Mauer: Ist rundum zu, greifen alle dort an
+    if (G.dorf.istGebrochen(b)) return 1;
+    if (b.typ === 'tor') return 60;
+    return (hatTor ? 160 : 70) + b.stufe * 5;
   }
   function aktualisiereFelder() {
     if (feldVersion === G.dorf.version) return;
     feldVersion = G.dorf.version;
+    hatTor = G.state.gebaeude.some((b) => b.typ === 'tor' && b.stufe > 0);
     const belegung = G.dorf.belegung();
     const rathaus = G.dorf.rathaus();
     feldHin = { feld: wegfeld(G.dorf.zellen(rathaus), belegung, (b) => (b === rathaus ? 1 : kosten(b))), belegung };
@@ -83,7 +88,7 @@ export function erstelleUeberfall(G) {
     let m = mauern.get(b.id);
     if (!m) {
       const p = G.dorf.mitte(b);
-      const leben = c.mauerLeben[b.stufe - 1];
+      const leben = (b.typ === 'tor' ? c.torLeben : c.mauerLeben)[b.stufe - 1];
       m = {
         kategorie: 'mauer', radius: 1.5, istTor: true, id: b.id,
         pos: new THREE.Vector3(p.x, NIVEAU + 1.2, p.z), leben, maxLeben: leben,
@@ -200,11 +205,11 @@ export function erstelleUeberfall(G) {
     const lohn = {};
     for (const r of Object.keys(c.beute)) lohn[r] = Math.round(c.beute[r] * rs * (verlust ? 1 : c.bonusOhneVerlust));
     if (verlust) {
-      G.ui.grosseMeldung('Überfall vorbei', `Die Banditen entkamen mit ${verlust}.${repariert ? ' Die Mauern stehen wieder.' : ''}`);
+      G.ui.grosseMeldung('Überfall vorbei', `Die Banditen entkamen mit ${verlust}.${repariert ? ' Was eingerissen war, steht wieder.' : ''}`);
       G.sound.spiele('niederlage');
     } else {
       const erhalten = G.rohstoffHinzu(lohn, undefined, undefined, undefined, true);
-      G.ui.grosseMeldung('Überfall abgewehrt!', `Nichts gestohlen! Zurückgelassen: ${beuteText(erhalten)}${repariert ? ' · Die Mauern stehen wieder.' : ''}`);
+      G.ui.grosseMeldung('Überfall abgewehrt!', `Nichts gestohlen! Zurückgelassen: ${beuteText(erhalten)}${repariert ? ' · Was eingerissen war, steht wieder.' : ''}`);
       G.sound.spiele('sieg');
       G.held.ep(c.ep * rs);
       G.state.statistik.ueberfaelle = (G.state.statistik.ueberfaelle || 0) + 1;

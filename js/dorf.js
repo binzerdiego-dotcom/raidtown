@@ -1,8 +1,8 @@
 // Dorf: Gebäude auf dem Raster, Baumenü, Vorschau, Upgrades, Produktion, Grundstück.
 import * as THREE from 'three';
 import { CONFIG, ROHSTOFFE, ROHSTOFF_NAME, ROHSTOFF_SYMBOL } from './config.js';
-import { MAT, gebaeudeModell, geruestModell } from './modelle.js';
-import { kostenText, zeitText, zahl, el, smoothstep } from './hilfe.js';
+import { MAT, gebaeudeModell, geruestModell, torFluegelModell } from './modelle.js';
+import { kostenText, zeitText, zahl, el, smoothstep, lerp } from './hilfe.js';
 import { streckeTrifft } from './umweg.js';
 
 const Z = CONFIG.dorf.zelle;
@@ -186,6 +186,19 @@ export function erstelleDorf(G) {
     o.mesh.receiveShadow = true;
     if (b.stufe === 0) o.mesh.scale.set(1, 0.15, 1);
     else if (gebrochen.has(b.id)) o.mesh.scale.y = 0.12;
+    if (b.typ === 'tor') {
+      // Zwei Flügel, die in den Angeln an den Pfosten hängen
+      const { geo, angel } = torFluegelModell(stufe);
+      o.fluegel = [-1, 1].map((seite) => {
+        const f = new THREE.Mesh(geo, MAT.vertex);
+        f.position.x = seite * angel;
+        f.castShadow = true;
+        o.mesh.add(f);
+        return f;
+      });
+      o.offen = 1;
+      stelleTor(o);
+    }
     gruppe.add(o.mesh);
     if (b.bauEnde) {
       const [w, d] = masse(b.typ, b.rot);
@@ -195,6 +208,27 @@ export function erstelleDorf(G) {
       gruppe.add(o.geruest);
     }
     objekte.set(b.id, o);
+  }
+  // offen: 0 = zu, 1 = weit offen
+  function stelleTor(o) {
+    const w = o.offen * 1.75;
+    o.fluegel[0].rotation.y = -w;
+    o.fluegel[1].rotation.y = Math.PI + w;
+  }
+  // Tore stehen am Tag offen. Nachts und bei Überfällen gehen sie nur auf, wenn jemand von uns davorsteht.
+  function bewegeTore(dt) {
+    const zu = G.modus === 'spiel' && (G.ueberfall.phase !== 'ruhe' || G.welt.tageslicht < 0.3);
+    for (const b of gb()) {
+      if (b.typ !== 'tor') continue;
+      const o = objekte.get(b.id);
+      if (!o) continue;
+      const m = o.mesh.position;
+      const nah = (p) => Math.hypot(p.x - m.x, p.z - m.z) < 2.8;
+      const ziel = !zu || nah(G.spieler.pos) || G.kampf.truppen.some((t) => !t.tot && nah(t.pos)) ? 1 : 0;
+      if (Math.abs(ziel - o.offen) < 0.002) continue;
+      o.offen = lerp(o.offen, ziel, Math.min(1, dt * 6));
+      stelleTor(o);
+    }
   }
   function entferneObjekt(id) {
     const o = objekte.get(id);
@@ -420,7 +454,12 @@ export function erstelleDorf(G) {
     if (b.bauEnde) return { ok: false, grund: 'Wird gerade gebaut' };
     if (b.stufe >= 5) return { ok: false, grund: 'Höchste Stufe erreicht' };
     if (b.typ !== 'rathaus' && b.stufe + 1 > dorf.rathausStufe()) return { ok: false, grund: `Rathaus Stufe ${b.stufe + 1} nötig` };
-    if (!G.kannBezahlen(dorf.kosten(b.typ, b.stufe + 1))) return { ok: false, grund: 'Zu wenig Rohstoffe' };
+    const kosten = dorf.kosten(b.typ, b.stufe + 1);
+    if (!G.kannBezahlen(kosten)) {
+      const platz = dorf.lagerKapazitaet();
+      if (Object.values(kosten).some((n) => n > platz)) return { ok: false, grund: 'So viel passt nicht in dein Lager. Baue ein Lager oder baue es aus.' };
+      return { ok: false, grund: 'Zu wenig Rohstoffe' };
+    }
     return { ok: true };
   };
 
@@ -531,6 +570,7 @@ export function erstelleDorf(G) {
       return `Bildet aus: ${frei.join(', ')} · ⏱ Tempo ×${c.tempo[stufe - 1].toLocaleString('de-DE')}`;
     }
     if (typ === 'mauer') return `🧱 ${CONFIG.ueberfall.mauerLeben[stufe - 1]} Haltbarkeit bei Überfällen, ❤️ +${(c.lebenBonusProStufe * stufe * 100).toLocaleString('de-DE', { minimumFractionDigits: 1 })} % Leben für Truppen`;
+    if (typ === 'tor') return `🚪 ${CONFIG.ueberfall.torLeben[stufe - 1]} Haltbarkeit bei Überfällen`;
     if (typ === 'wachturm') {
       const t = CONFIG.ueberfall.turm;
       return `🏹 ${t.schaden + t.schadenProStufe * stufe} Schaden je Schuss auf Banditen, 🗡️ +${Math.round(c.schadenBonus[stufe - 1] * 100)} % Truppenschaden, 👁️ Sicht ${c.sicht[stufe - 1]} m`;
@@ -695,11 +735,12 @@ export function erstelleDorf(G) {
     boxen = gb().filter((b) => !gebrochen.has(b.id)).map((b) => {
       const m = mitte(b.typ, b.gx, b.gz, b.rot);
       const [w, d] = masse(b.typ, b.rot);
-      const mauer = b.typ === 'mauer';
+      const mauer = cfgVon(b.typ).sperre === true; // Mauern und Tore
       // Mauern reichen in der Länge bis an die Nachbarmauer, damit keine Lücke bleibt
       const hw = mauer ? (b.rot % 2 ? 0.8 : 1.5) : (w * Z) / 2 - 0.5;
       const hd = mauer ? (b.rot % 2 ? 1.5 : 0.8) : (d * Z) / 2 - 0.5;
-      const hoehe = mauer ? gebaeudeModell('mauer', Math.max(1, b.stufe)).boundingBox.max.y : 0;
+      // Durch ein Tor geht man am Boden hindurch
+      const hoehe = b.typ === 'mauer' ? gebaeudeModell('mauer', Math.max(1, b.stufe)).boundingBox.max.y : 0;
       return { minX: m.x - hw, maxX: m.x + hw, minZ: m.z - hd, maxZ: m.z + hd, mauer, hoehe };
     });
     return boxen;
@@ -734,7 +775,8 @@ export function erstelleDorf(G) {
 
   dorf.meshes = () => {
     const l = [];
-    for (const o of objekte.values()) if (o.mesh.visible) l.push(o.mesh);
+    // Tore zählen nicht, sonst springt die Kamera beim Durchgehen
+    for (const o of objekte.values()) if (o.mesh.visible && !o.fluegel) l.push(o.mesh);
     return l;
   };
 
@@ -814,6 +856,7 @@ export function erstelleDorf(G) {
       G.pruefeTutorial();
       G.speichern();
     }
+    bewegeTore(dt);
     ausbauTimer -= dt;
     if (ausbauTimer <= 0) {
       ausbauTimer = 0.5;

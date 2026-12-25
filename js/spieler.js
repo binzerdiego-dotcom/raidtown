@@ -418,6 +418,7 @@ export function erstelleSpieler(G) {
           sammelPause = 0.12;
           if (erg) {
             splitter(a.knoten, erg.rohstoff, 16);
+            if (erg.rohstoff === 'holz') G.effekte.baumFaellt(a.knoten, pos);
             const hinzu = G.rohstoffHinzu({ [erg.rohstoff]: erg.menge }, a.knoten.x, a.knoten.y + 2.5, a.knoten.z);
             G.state.gesammelt[erg.rohstoff] = (G.state.gesammelt[erg.rohstoff] || 0) + hinzu[erg.rohstoff];
             G.pruefeTutorial();

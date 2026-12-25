@@ -1,6 +1,7 @@
 // Umwege für Truppen und Gegner: aussen um Burgen herum und im Dorf zwischen den Gebäuden durch.
 // Liefert immer den nächsten Punkt, auf den eine Einheit geradeaus zulaufen kann.
 import { wegfeld, zelleVon, zellenMitte, imRaster, RASTER_HALB } from './wege.js';
+import { CONFIG } from './config.js';
 import { clamp } from './hilfe.js';
 
 // So weit ragen die Ecktürme über die Mauerlinie hinaus (siehe Kollisionsboxen in kampf.js)
@@ -100,8 +101,8 @@ export function erstelleDorfwege(G) {
       felder.set(key, f);
     } else {
       if (felder.size >= MAX_FELDER) felder.delete(felder.keys().next().value);
-      // Über die eigenen Mauern klettern Truppen, alle anderen Gebäude sind im Weg
-      f = wegfeld([z], belegung, (b) => (b.typ === 'mauer' ? 1 : Infinity));
+      // Über die eigenen Mauern klettern Truppen, durch Tore gehen sie, alle anderen Gebäude sind im Weg
+      f = wegfeld([z], belegung, (b) => (CONFIG.gebaeude[b.typ].sperre ? 1 : Infinity));
       felder.set(key, f);
     }
     return f;

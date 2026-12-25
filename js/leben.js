@@ -38,12 +38,12 @@ export function erstelleLeben(G) {
       belegungVersion = G.dorf.version;
     }
     const heim = muedeOderGefahr();
-    const kandidaten = G.state.gebaeude.filter((g) => g.stufe > 0 && g.typ !== 'mauer' && g.typ !== 'wachturm' && (!heim || g.typ === 'haus' || g.typ === 'rathaus'));
+    const kandidaten = G.state.gebaeude.filter((g) => g.stufe > 0 && !CONFIG.gebaeude[g.typ].sperre && g.typ !== 'wachturm' && (!heim || g.typ === 'haus' || g.typ === 'rathaus'));
     const ziel = kandidaten[Math.floor(Math.random() * kandidaten.length)];
     if (!ziel) return;
     b.ziel = ziel;
     b.version = G.dorf.version;
-    b.feld = wegfeld(G.dorf.zellen(ziel), belegung, (g) => (g === ziel ? 1 : Infinity));
+    b.feld = wegfeld(G.dorf.zellen(ziel), belegung, (g) => (g === ziel || g.typ === 'tor' ? 1 : Infinity));
     b.zustand = 'geht';
     b.steht = 0;
   }
