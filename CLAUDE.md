@@ -31,7 +31,7 @@ Offen oder bekannte Fehler:
 - Im freien Gelände gibt es keine Wegsuche über weite Strecken, nur Ausweichen (`js/hindernis.js`): Figuren umgehen das nächste Hindernis auf ihrem Weg. In sehr dichten Baumgruppen können sie kurz hängen bleiben und weichen dann wie früher seitlich aus. Wer zu weit zurückfällt, wird zum Spieler versetzt. Durch flaches Wasser waten Truppen, der Spieler nicht.
 - Ein Überfall, der beim Schliessen der Seite lief, steht beim nächsten Laden an derselben Stelle wieder da, auch nach Stunden.
 - Balance nur mit automatisierten Kämpfen geprüft (Werte in `CONFIG.burgen`, `CONFIG.truppen` und `CONFIG.ueberfall`). Die Heilerin, der Schlachtruf, die Verstärkung des Burgherrn und die Stärke der Herausforderungen (`CONFIG.herausforderung`) sind neu und nur auf Funktion geprüft, nicht ausbalanciert: Kämpfe sind mit Heilerinnen leichter als vorher gemessen. Töne sind nur auf Fehler geprüft, nicht angehört ("Töne anhören" in den Einstellungen spielt jeden einzeln). Die Zeiten "erstes Gebäude nach 1 Minute" und "erste Burg nach 10 Minuten" sind geschätzt, nicht mit echten Spielern gemessen. Die Bilanz im Aufgabenbuch zeigt jetzt die echten Zeiten eines Spielstands.
-- Der Rauchtest läuft als GitHub-Action (`.github/workflows/rauchtest.yml`). Ob die Action auf GitHub durchläuft, ist noch nicht beobachtet.
+- Der Rauchtest läuft als GitHub-Action (`.github/workflows/rauchtest.yml`) bei jedem Pull Request, dort im Software-Rendering. Beim ersten Lauf waren alle 10 Schritte grün.
 - Der letzte Abriss lässt sich nur 12 Sekunden lang zurücknehmen. Danach ist er endgültig (die Hälfte der Kosten kommt zurück).
 - Vollbild gibt es auf dem iPhone nicht, Safari erlaubt es dort nur für Videos.
 
