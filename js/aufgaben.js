@@ -20,6 +20,8 @@ export function erstelleAufgaben(G) {
     burgen: () => G.kampf.burgen.filter((b) => b.erobert).length,
     karte: () => G.karte.prozent(),
     held: () => G.state.held.stufe,
+    ruhm: () => G.kampf.ruhm(),
+    burgausbau: () => G.kampf.burgen.reduce((s, b) => s + b.ausbau, 0),
   };
   const stand = (a) => Math.min(a.ziel, Math.floor(MESSUNG[a.art](a)));
 
@@ -125,13 +127,39 @@ export function erstelleAufgaben(G) {
     const zeit = Number(s.spielzeit) || 0;
     reihe('Spielzeit', zeitText(zeit < 60 ? zeit : Math.floor(zeit / 60) * 60));
     reihe('Burgen erobert', `${MESSUNG.burgen()} von ${G.kampf.burgen.length}`);
+    if (MESSUNG.ruhm()) reihe('Ruhm', `🏆 ${zahl(MESSUNG.ruhm())}`);
     reihe('Gegner besiegt', n('gegner'));
     reihe('Gegnerlager besiegt', n('lager'));
     reihe('Überfälle abgewehrt', n('ueberfaelle'));
     reihe('Truhen geöffnet', `${MESSUNG.truhen()} von ${G.welt.orte.truhen.length}`);
     reihe('Truppen verloren', n('gefallen'));
     reihe('Insel erkundet', `${Math.floor(G.karte.prozent())} %`);
+    // Wann die wichtigsten Schritte geschafft waren (reine Spielzeit)
+    const zeiten = s.zeiten || {};
+    for (const [id, name] of MEILENSTEINE) if (zeiten[id] >= 0) reihe(name, `nach ${zeitText(Math.max(1, Math.round(zeiten[id])))}`);
     return t;
+  }
+
+  // Hält einmal fest, nach wie viel Spielzeit ein Schritt geschafft war. Damit lässt sich die Balance
+  // ("erstes Gebäude nach 1 Minute, erste Burg nach 10 Minuten") an echten Spielständen nachmessen.
+  const MEILENSTEINE = [['gebaeude', 'Erstes Gebäude'], ['truppe', 'Erste Truppe'], ['burg', 'Erste Burg'], ['rathaus3', 'Rathaus Stufe 3'], ['burgen5', 'Fünfte Burg'], ['alleBurgen', 'Alle Burgen']];
+  function pruefeMeilensteine() {
+    const st = G.state, s = st.statistik;
+    const zeiten = (s.zeiten && typeof s.zeiten === 'object') ? s.zeiten : (s.zeiten = {});
+    const n = MESSUNG.burgen();
+    const erreicht = {
+      gebaeude: st.gebaeude.some((b) => b.typ !== 'rathaus' && b.stufe > 0),
+      truppe: MESSUNG.trupp() > 0,
+      burg: n >= 1,
+      rathaus3: G.dorf.rathausStufe() >= 3,
+      burgen5: n >= 5,
+      alleBurgen: n >= G.kampf.burgen.length,
+    };
+    // Alte Spielstände: was schon vor dieser Messung geschafft war, bekommt keine (falsche) Zeit
+    const zeit = Number(s.spielzeit) || 0;
+    const alt = !s.zeitenAb && zeit > 30;
+    s.zeitenAb = true;
+    for (const [id] of MEILENSTEINE) if (erreicht[id] && !(id in zeiten)) zeiten[id] = alt ? -1 : zeit;
   }
 
   // Alle Burgen erobert: einmal den Abschluss zeigen, sobald gerade nichts anderes im Bild ist
@@ -213,6 +241,7 @@ export function erstelleAufgaben(G) {
       if (pruefTimer <= 0) {
         pruefTimer = 1;
         pruefe();
+        pruefeMeilensteine();
         pruefeAbschluss();
       }
     },

@@ -485,6 +485,9 @@ export function erstelleWelt(G) {
     schneetanne: [2.7, 2.0], kaktus: [1.7, 1.0], aschebaum: [2.6, 1.0],
   };
 
+  // Stumpf eines ausgeblendeten Baums: [Breite, Höhe] als Anteil des ganzen Modells
+  const STUMPF = { palme: [0.6, 0.12], kaktus: [0.8, 0.3], aschebaum: [0.7, 0.2] };
+
   for (const r of REGIONS) {
     for (const res of r.ressourcen) {
       const rng = mulberry32(hashString(`${r.id}_${res.art}`));
@@ -599,8 +602,20 @@ export function erstelleWelt(G) {
   }
 
   // ------------------------------------------------------------ Bäume vor der Kamera
-  // Kronen, die zwischen Kamera und Figur stehen, werden kurz ausgeblendet
+  // Bäume, die zwischen Kamera und Figur stehen, schrumpfen kurz zu einem Stumpf.
+  // So bleibt sichtbar, wo man anstösst: die Kollision gilt weiter.
   let ausgeblendet = new Set();
+  const _stumpfQ = new THREE.Quaternion(), _stumpfP = new THREE.Vector3(), _stumpfS = new THREE.Vector3();
+  function stumpf(k) {
+    if (!k.stumpf) {
+      const st = STUMPF[k.art] || [0.5, 0.16];
+      _stumpfQ.setFromAxisAngle(ACHSE_Y, k.rot);
+      _stumpfP.set(k.x, k.y - 0.1, k.z);
+      _stumpfS.set(k.s * st[0], k.s * st[1], k.s * st[0]);
+      k.stumpf = new THREE.Matrix4().compose(_stumpfP, _stumpfQ, _stumpfS);
+    }
+    return k.stumpf;
+  }
   function blendeVerdeckendeAus(cam, ziel) {
     const ax = cam.x, ay = cam.y, az = cam.z;
     const bx = ziel.x, by = ziel.y + 1.4, bz = ziel.z;
@@ -628,7 +643,7 @@ export function erstelleWelt(G) {
     }
     for (const k of neu) {
       if (!ausgeblendet.has(k)) {
-        k.mesh.setMatrixAt(k.index, versteckt);
+        k.mesh.setMatrixAt(k.index, stumpf(k));
         k.mesh.instanceMatrix.needsUpdate = true;
       }
     }
@@ -725,6 +740,8 @@ export function erstelleWelt(G) {
     knoten,
     gebietAn,
     abbauen,
+    knotenNahe,
+    hindernisse,
     setzeQualitaet,
     get zeit() { return zeit; },
     set zeit(v) { zeit = ((v % 1) + 1) % 1; },

@@ -10,6 +10,8 @@ An diesem Repository arbeiten zwei Personen mit eigenen Claude-Accounts. Diese D
 
 Nach jeder Änderung aktualisieren: erledigte Schritte abhaken, Offenes ehrlich notieren.
 
+Endlos-Modus und Ausbau (erledigt): Herausforderungen an eigenen Burgen (Ruhm, jedes Mal stärker), Burgen ausbauen (mehr Gold), Heilerin, Schlachtruf des Helden (Taste R, ab Heldenstufe 3), Burgherr ruft ab Burgstufe 3 Verstärkung und gerät ab Stufe 4 in Raserei, 6 neue Aufgaben. Ein laufender Überfall steht im Spielstand und geht nach dem Neuladen weiter. Truppen und Gegner laufen um Bäume, Felsen, Wahrzeichen und Lavaseen herum und verbrennen sich an der Lava. Bäume vor der Kamera schrumpfen zum Stumpf, statt zu verschwinden. Neu in den Einstellungen: Bildrate anzeigen, Leistung messen (Bericht zum Kopieren), Töne anhören. Die Bilanz zeigt, nach wie viel Spielzeit das erste Gebäude, die erste Burg und weitere Schritte geschafft waren. `js/kampf.js` und `js/modelle.js` sind aufgeteilt. Geprüft mit `tests/rauchtest.mjs` (10 Schritte) und mit Playwright in Chromium: Wege um alle 4 Lavaseen und beide Wahrzeichen aus 8 Richtungen, durch Wald, Burgen der Stufen 1 bis 4, Lager jeder Art, Überfall mit Neuladen während der Flucht (Beute stimmt auf den Rohstoff genau), Herausforderung mit Sieg, Rückzug und Niederlage, Spielstand aus Version 1, kaputter Spielstand, Pixel-7-Emulator hoch und quer.
+
 Feinschliff (erledigt): Truppen finden um Burgen und durchs Dorf (vorher blieben sie an Mauern hängen, ein Angriff von hinten machte keinen Schaden), kämpfen in der Burg weiter, auch wenn der Spieler draussen steht, wehren sich beim Folgen gegen Schützen und verdecken die Figur nicht mehr. Kaserne: 5 auf einmal, Ausbildung abbrechen, Truppen entlassen, höhere Stufen bilden schneller aus. Alle Mauern auf einmal ausbauen, Abriss zurücknehmen (12 Sekunden, Taste Z). Fünf neue Aufgaben, Abschluss mit Bilanz nach der letzten Burg. Sicherung im Import-Fenster zurückholen, Warnung, wenn der Browser nicht speichern kann. Maus sperrt sich nach jedem Fenster von selbst wieder, Vollbild, Wind in Schnee, Sand und Asche. Geprüft mit Playwright in Chromium: Tutorial, alle 10 Burgen (jede Himmelsrichtung kam vor), alle 19 Lager, 3 Überfälle, Neuladen mitten im Überfall, Rückzug, Niederlage, Spielende, alter und kaputter Spielstand, Export, Import, Pixel-7-Emulator hoch und quer.
 
 Grafik und Stimmung (erledigt): Himmel mit Sonne und Mond, neues Meer, Dorfwege, Laternen, Wind, Blumenwiesen, Tiere, Schaudorf hinter dem Startmenü. Reine Dekoration, der Spielstand hat sich nicht geändert. Geprüft mit Playwright in Chromium: Tutorial, 94 Gebäude gebaut, verschoben, gedreht und abgerissen, alle 5 Burgen, Lager, Truhe, Niederlage, Speichern, Import, alter und kaputter Spielstand, Pixel-7-Emulator hoch und quer. Im Software-Rendering braucht ein Bild auf "niedrig" etwa ein Drittel länger als vorher. Auf einer echten Grafikkarte und auf einem echten Handy ist das noch nicht gemessen.
@@ -20,21 +22,22 @@ Grafik und Stimmung (erledigt): Himmel mit Sonne und Mond, neues Meer, Dorfwege,
 - [x] 4. Truppen, Burgen und Kampf
 - [x] 5. Speichern, Tutorial, Sound, Feinschliff
 - [x] 6. Nächtliche Überfälle, Heldenstufe, Aufgabenbuch, Schnellreise, Ausweichrolle, lebendiges Dorf, neue Balance
+- [x] 7. Endlos-Modus (Herausforderungen, Ruhm), Burgausbau, Heilerin, Schlachtruf, Ausweichen im Gelände, Messwerkzeuge, Rauchtest
 
 Alle Schritte sind spielbar. Geprüft wurde automatisiert mit Playwright in Chromium (Software-Rendering, ohne Grafikkarte): Start, Tutorial komplett, alle Gebäudestufen, alle 5 Burgen besiegt, 10 verschiedene Überfälle (mit und ohne Mauern, Türme, Truppen, Spieler), Lager, Truhen, Rückzug, Niederlage, Schnellreise, Wegpunkt, Speichern, Laden, Export, Import, Spielstand aus Version 1, kaputter Spielstand, Handy-Bedienung im Pixel-7-Emulator hoch und quer. Keine Fehler in der Konsole.
 
 Offen oder bekannte Fehler:
-- Nicht auf echten Geräten getestet: kein echtes Handy, kein Firefox, kein Safari. Die Bildrate wurde nur im Software-Rendering gemessen (etwa 12 FPS, ohne Grafikkarte), nicht am Laptop oder Handy. Die automatische Auflösung (senkt bei Ruckeln die Schärfe) ist deshalb nur auf Fehler geprüft, nicht auf ihre Wirkung.
-- Wege suchen Figuren nur im Dorf (`js/wege.js`) und um Burgen (`js/umweg.js`). Um Bäume, Felsen und Lava weichen sie seitlich aus, wenn sie hängen bleiben. Wer zu weit zurückfällt, wird zum Spieler versetzt.
-- Wer die Seite mitten in einem Überfall neu lädt, beendet ihn. Was die Banditen gerade wegtragen, kommt zurück.
-- Bäume zwischen Kamera und Figur werden ausgeblendet, ihre Kollision bleibt aber bestehen.
-- Balance nur mit automatisierten Kämpfen geprüft (Werte in `CONFIG.burgen`, `CONFIG.truppen` und `CONFIG.ueberfall`). Neue Töne sind nur auf Fehler geprüft, nicht angehört. Die Zeiten "erstes Gebäude nach 1 Minute" und "erste Burg nach 10 Minuten" sind geschätzt, nicht mit echten Spielern gemessen.
+- Nicht auf echten Geräten getestet: kein echtes Handy, kein Firefox, kein Safari. Die Bildrate wurde nur im Software-Rendering gemessen (etwa 11 FPS, ohne Grafikkarte), nicht am Laptop oder Handy. Die automatische Auflösung (senkt bei Ruckeln die Schärfe) ist deshalb nur auf Fehler geprüft, nicht auf ihre Wirkung. Zum Nachmessen gibt es jetzt "Leistung messen" in den Einstellungen: den Bericht von Laptop und Handy bitte hier eintragen.
+- Im freien Gelände gibt es keine Wegsuche über weite Strecken, nur Ausweichen (`js/hindernis.js`): Figuren umgehen das nächste Hindernis auf ihrem Weg. In sehr dichten Baumgruppen können sie kurz hängen bleiben und weichen dann wie früher seitlich aus. Wer zu weit zurückfällt, wird zum Spieler versetzt. Durch flaches Wasser waten Truppen, der Spieler nicht.
+- Ein Überfall, der beim Schliessen der Seite lief, steht beim nächsten Laden an derselben Stelle wieder da, auch nach Stunden.
+- Balance nur mit automatisierten Kämpfen geprüft (Werte in `CONFIG.burgen`, `CONFIG.truppen` und `CONFIG.ueberfall`). Die Heilerin, der Schlachtruf, die Verstärkung des Burgherrn und die Stärke der Herausforderungen (`CONFIG.herausforderung`) sind neu und nur auf Funktion geprüft, nicht ausbalanciert: Kämpfe sind mit Heilerinnen leichter als vorher gemessen. Töne sind nur auf Fehler geprüft, nicht angehört ("Töne anhören" in den Einstellungen spielt jeden einzeln). Die Zeiten "erstes Gebäude nach 1 Minute" und "erste Burg nach 10 Minuten" sind geschätzt, nicht mit echten Spielern gemessen. Die Bilanz im Aufgabenbuch zeigt jetzt die echten Zeiten eines Spielstands.
+- Der Rauchtest läuft als GitHub-Action (`.github/workflows/rauchtest.yml`) bei jedem Pull Request, dort im Software-Rendering. Beim ersten Lauf waren alle 10 Schritte grün.
 - Der letzte Abriss lässt sich nur 12 Sekunden lang zurücknehmen. Danach ist er endgültig (die Hälfte der Kosten kommt zurück).
 - Vollbild gibt es auf dem iPhone nicht, Safari erlaubt es dort nur für Videos.
 
 Neue Gebiete (erledigt): Frostland im Norden, Wüste im Südwesten, Vulkan im Südosten. Dazu 5 Burgen (jetzt 10), 9 Lager, 15 Truhen, 8 sammelbare Pflanzen und Steine, 3 Gegner (Frostwolf, Sandskorpion, Glutgolem), Wetter, Lavaseen und Wahrzeichen mit besonderen Truhen. Geprüft mit Playwright in Chromium: alle Orte zu Fuss erreichbar, neue Burgen und Lager besiegt, Truhen, Sammeln, Lava, alter und kaputter Spielstand, Pixel-7-Emulator hoch und quer. Dorf, alte Burgen, Lager und Truhen stehen am selben Platz wie vorher.
 - Alte Küsten, die jetzt an neues Land grenzen, haben sich verändert (etwa 5 % der alten Landfläche, dort bis zu 8,5 m höher, dazu Farbübergänge). Im Dorf hat sich die Höhe nirgends geändert.
-- Lava hält Truppen und Gegner nur auf, sie nehmen keinen Schaden. Nur der Spieler verbrennt sich am Rand.
+- Am Rand der Lava verbrennen sich Spieler, Truppen und Gegner. Nur der Glutgolem ist dagegen gefeit (`lavafest`).
 
 ## Zusammenarbeit
 
@@ -77,7 +80,12 @@ Neue Gebiete (erledigt): Frostland im Norden, Wüste im Südwesten, Vulkan im S�
 | `js/spieler.js` | Figur, Kamera, Steuerung |
 | `js/dorf.js` | Gebäude, Baumenü, Upgrades, Produktion |
 | `js/karte.js` | Minikarte, grosse Karte, Nebel |
-| `js/kampf.js` | Truppen, Burgen, Kampf |
+| `js/kampf.js` | Truppen, Burgen, Kampf, Herausforderungen, Schlachtruf |
+| `js/ausbildung.js` | Ausbildung in der Kaserne mit Fenster |
+| `js/burgfenster.js` | Fenster einer Burg: Angriff, Ausbau, Herausforderung |
+| `js/truppenweg.js` | Wegpunkte und Bewegung von Truppen und Gegnern |
+| `js/hindernis.js` | Ausweichen im freien Gelände (Bäume, Felsen, Wahrzeichen, Lava) |
+| `js/pfeile.js` | fliegende Pfeile |
 | `js/ueberfall.js` | nächtliche Überfälle auf das Dorf |
 | `js/wege.js` | Wegsuche auf dem Dorfraster |
 | `js/umweg.js` | Umwege für Truppen und Gegner: um Burgen herum, zwischen Gebäuden durch |
@@ -89,7 +97,11 @@ Neue Gebiete (erledigt): Frostland im Norden, Wüste im Südwesten, Vulkan im S�
 | `js/ui.js` | Menüs, Anzeigen, Tutorial |
 | `js/speichern.js` | Laden, Speichern, Export, Import |
 | `js/sound.js` | Geräusche und Musik |
-| `js/modelle.js` | alle Modelle aus einfachen Formen (Gebäude je Stufe, Figuren, Burgen, Pflanzen) |
+| `js/modelle.js` | Modelle für Pflanzen, Burgen und Kleinkram, reicht alle anderen Modelle weiter |
+| `js/modellbau.js` | Farben, Material und der `ModellBauer` |
+| `js/gebaeudemodelle.js` | Gebäude je Stufe (`BAUER`), Baugerüst |
+| `js/figuren.js` | Figuren und Wesen (`WESEN`) |
+| `tests/rauchtest.mjs` | Rauchtest mit Playwright, läuft bei jedem Pull Request |
 | `js/wetter.js` | Schnee, Sandsturm, Ascheregen je Gebiet (Werte in `CONFIG.wetter`) |
 | `js/lava.js` | Lavaseen, Lichtschein, Rauch über dem Krater, Verbrennung |
 | `js/hilfe.js` | kleine Hilfsfunktionen (Zufall mit Startwert, Rauschen, Texte) |
@@ -98,14 +110,16 @@ Neue Gebiete (erledigt): Frostland im Norden, Wüste im Südwesten, Vulkan im S�
 
 - Neues Gebiet: einen Eintrag in `REGIONS` (`js/regions.js`) anhängen, die Kommentare dort erklären die Felder. Burgen und besondere Truhen brauchen eine neue, eindeutige `id`. Die Insel wird aus dem festen Startwert erzeugt, das Dorf in der Mitte bleibt unverändert. Alle sechs Plätze rund ums Dorf sind belegt: Für ein siebtes Gebiet muss `CONFIG.welt.halbeGroesse` wachsen (in Schritten von 20), der Kartennebel alter Spielstände wird dabei umgerechnet.
 - Neue Pflanze oder neuer Stein: Modell in `VEG` (`js/modelle.js`), Werte in `CONFIG.sammeln`. Hohe Gewächse zusätzlich in `KRONE` (`js/welt.js`), steile Standorte in `steilGrenze`. Ohne Eintrag in `CONFIG.sammeln` ist es reine Deko.
-- Neuer Gegner: Werte in `CONFIG.gegner` (mit `angriffsKat` und `zielKat`), Körper in `WESEN` (`js/modelle.js`), dann in `typen` eines Gebiets eintragen.
+- Neuer Gegner: Werte in `CONFIG.gegner` (mit `angriffsKat` und `zielKat`), Körper in `WESEN` (`js/figuren.js`), dann in `typen` eines Gebiets eintragen.
 - Spielstand: `CONFIG.version` erhöhen und in `js/speichern.js` einen Eintrag in `MIGRATIONEN` ergänzen, wenn sich der Aufbau des Spielstands ändert. `ergaenze()` füllt fehlende Felder auf und lässt unbekannte Burgen stehen.
-- Der Spielstand hat Version 2 (seit Heldenstufe, Aufgaben, Überfällen und Wegpunkt). Neue Felder oben im Zustand müssen auch in `ergaenze()` stehen, sonst gehen sie beim Laden verloren.
+- Der Spielstand hat Version 3 (Version 2: Heldenstufe, Aufgaben, Überfälle, Wegpunkt. Version 3: Heilerin, `ruhm` und `ausbau` je Burg, `ueberfall.laufend`). Neue Felder oben im Zustand müssen auch in `ergaenze()` stehen, sonst gehen sie beim Laden verloren.
 - Neue Aufgabe: einen Eintrag in `CONFIG.aufgaben` anhängen. Die `id` steht im Spielstand und darf sich nie ändern. Neue Arten kommen in `MESSUNG` (`js/aufgaben.js`) dazu. `ziel: 'alle'` bei Burgen zählt neue Gebiete von selbst mit.
 - Neues Wetter: Werte in `CONFIG.wetter`, das Windgeräusch dazu in `CONFIG.windklang`.
 - Wegsuche ist teuer: `wegpunkt()` in `js/kampf.js` merkt sich den Weg jeder Truppe für etwa 0,2 Sekunden. Nicht pro Bild neu rechnen, sonst ruckelt es mit grossen Trupps.
 - Mauern: Spieler, Truppen und Bewohner klettern darüber, nur Banditen werden aufgehalten. So kann sich niemand selbst einsperren.
-- Zum Untersuchen im Browser: `window.__G` enthält den ganzen Spielzustand.
+- Neue Truppe: Werte in `CONFIG.truppen`, Kategorien in `ANGRIFFS_KAT` und `ZIEL_KAT` (`js/kampf.js`), Aussehen in `figurModell` (`js/figuren.js`). Menüs, Spielstand und Anzeige nehmen sie von selbst auf.
+- Vor dem Abschluss `node tests/rauchtest.mjs` laufen lassen (siehe README). Neue Abläufe dort als Schritt ergänzen.
+- Zum Untersuchen im Browser: `window.__G` enthält den ganzen Spielzustand. `__G.ueberfall.starte()` löst einen Überfall aus, `__G.messeLeistung()` startet die Messung.
 
 ## Spieldesign
 
@@ -117,7 +131,7 @@ Neue Gebiete (erledigt): Frostland im Norden, Wüste im Südwesten, Vulkan im S�
 
 ### Steuerung
 - Figur in der Third-Person-Ansicht, frei laufend.
-- PC: WASD laufen, Shift rennen, Maus Kamera, E interagieren (halten sammelt weiter), F oder Klick angreifen, Leertaste ausweichen, B Baumenü, M Karte, J Aufgabenbuch, Z Abriss zurücknehmen.
+- PC: WASD laufen, Shift rennen, Maus Kamera, E interagieren (halten sammelt weiter), F oder Klick angreifen, Leertaste ausweichen, R Schlachtruf, B Baumenü, M Karte, J Aufgabenbuch, Z Abriss zurücknehmen.
 - Handy: Joystick links, Wischen für die Kamera, grosse Knöpfe rechts.
 
 ### Welt
@@ -145,7 +159,8 @@ Neue Gebiete (erledigt): Frostland im Norden, Wüste im Südwesten, Vulkan im S�
 
 ### Held und Aufgaben
 - Erfahrung für besiegte Gegner, Burgen, Truhen und abgewehrte Überfälle. 10 Stufen, jede bringt mehr Schaden und Leben.
-- Nach dem Tutorial 28 Aufgaben mit Belohnung. Wer alle Burgen erobert, sieht einmal den Abschluss mit seiner Bilanz und kann weiterspielen. Ein Wegweiser zeigt zum aktuellen Ziel, bei Burgen immer zur schwächsten freien.
+- Schlachtruf ab Heldenstufe 3: Truppen in der Nähe werden etwas geheilt und kämpfen 8 Sekunden lang stärker und schneller, danach 45 Sekunden Pause.
+- Nach dem Tutorial 34 Aufgaben mit Belohnung. Wer alle Burgen erobert, sieht einmal den Abschluss mit seiner Bilanz und kann weiterspielen. Ein Wegweiser zeigt zum aktuellen Ziel, bei Burgen immer zur schwächsten freien.
 
 ### Erkunden
 - Unentdecktes liegt auf der Karte im Nebel und wird beim Erkunden aufgedeckt.
@@ -156,11 +171,13 @@ Neue Gebiete (erledigt): Frostland im Norden, Wüste im Südwesten, Vulkan im S�
 ### Burgen und Kampf
 - 10 Burgen (5 davon in den neuen Gebieten). Je weiter vom Dorf entfernt, desto stärker.
 - Vor dem Angriff anzeigen: Stufe, Verteidigung, mögliche Beute.
-- Truppen: Schwertkämpfer, Bogenschütze, Schildträger, Rammbock, jede mit klaren Stärken und Schwächen.
+- Truppen: Schwertkämpfer, Bogenschütze, Schildträger, Rammbock, Heilerin, jede mit klaren Stärken und Schwächen. Die Heilerin greift nicht an, sie heilt die am stärksten verletzte Truppe oder den Helden.
 - Kampf direkt in der Welt. Truppen folgen dem Spieler und greifen selbst an. Befehle: Angreifen, Folgen, Rückzug. Der Spieler kämpft mit: jeder dritte Hieb ist stärker, die Ausweichrolle macht kurz unverwundbar.
-- Der Burgherr holt zu einem Wuchtschlag aus. Ein roter Kreis warnt, dann ausweichen.
+- Der Burgherr holt zu einem Wuchtschlag aus. Ein roter Kreis warnt, dann ausweichen. Ab Burgstufe 3 ruft er bei halbem Leben Wachen zu Hilfe, ab Stufe 4 gerät er kurz vor dem Ende in Raserei.
 - Burgen haben Mauern, Tor, Türme, Wachen und einen Burgherrn als Boss.
 - Sieg: Beute, und die Burg bringt laufend Gold. Niederlage: Truppen verloren, Dorf bleibt unbeschädigt.
+- Eigene Burgen lassen sich in 3 Stufen ausbauen, jede bringt mehr Gold.
+- Endlos-Modus: An jeder eigenen Burg kann man einen neuen Burgherrn herausfordern. Jeder Sieg bringt Beute und 1 Ruhm, die nächste Herausforderung an dieser Burg ist stärker. Wer verliert oder sich zurückzieht, behält die Burg. Mit dem Ruhm werden auch die Überfälle stärker.
 
 ### Oberfläche
 - Startmenü: Neues Spiel, Fortsetzen, Einstellungen (Lautstärke, Grafikqualität, Kameraempfindlichkeit).

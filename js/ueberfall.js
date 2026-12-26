@@ -1,5 +1,6 @@
 // Nächtliche Überfälle: Banditen ziehen zum Rathaus, stehlen Rohstoffe und fliehen damit.
 // Mauern halten sie auf, Wachtürme schiessen auf sie. Gebäude nehmen nie dauerhaft Schaden.
+// Ein laufender Überfall steht im Spielstand (ueberfall.laufend) und geht nach dem Neuladen weiter.
 import * as THREE from 'three';
 import { CONFIG, ROHSTOFFE, ROHSTOFF_SYMBOL } from './config.js';
 import { wegfeld, zelleVon, zellenMitte, imRaster } from './wege.js';
@@ -134,28 +135,56 @@ export function erstelleUeberfall(G) {
     gestohlen = 0;
     entkommen = {};
     const rs = G.dorf.rathausStufe();
-    const n = Math.round(c.anzahl + c.anzahlProRathaus * (rs - 1) + c.anzahlProBurg * erobert());
+    const n = Math.round(c.anzahl + c.anzahlProRathaus * (rs - 1) + c.anzahlProBurg * erobert() + CONFIG.herausforderung.banditenProRuhm * G.kampf.ruhm());
     nochZuKommen = [];
     for (let i = 0; i < n; i++) nochZuKommen.push({ typ: c.typen[i % c.typen.length], in: i * 0.7 });
     G.ui.toast('⚔️ Der Überfall hat begonnen!', 3);
     G.sound.spiele('horn');
   }
 
-  function kommen(dt) {
+  function neuerBandit(typ, x, z, zustand) {
     const rs = G.dorf.rathausStufe();
+    const e = G.kampf.neuerFeind(typ, x, z, {
+      lebenFaktor: 1 + c.lebenProRathaus * (rs - 1),
+      schadenFaktor: 1 + c.schadenProRathaus * (rs - 1),
+      ueberfall: zustand,
+      blick: Math.atan2(-start.x, -start.z),
+    });
+    banditen.push(e);
+    return e;
+  }
+
+  function kommen(dt) {
     for (let i = nochZuKommen.length - 1; i >= 0; i--) {
       const k = nochZuKommen[i];
       k.in -= dt;
       if (k.in > 0) continue;
       nochZuKommen.splice(i, 1);
-      const e = G.kampf.neuerFeind(k.typ, start.x + (Math.random() - 0.5) * 6, start.z + (Math.random() - 0.5) * 6, {
-        lebenFaktor: 1 + c.lebenProRathaus * (rs - 1),
-        schadenFaktor: 1 + c.schadenProRathaus * (rs - 1),
-        ueberfall: { flieht: false, klau: 0, beute: null },
-        blick: Math.atan2(-start.x, -start.z),
-      });
-      banditen.push(e);
+      neuerBandit(k.typ, start.x + (Math.random() - 0.5) * 6, start.z + (Math.random() - 0.5) * 6, { flieht: false, klau: 0, beute: null });
     }
+  }
+
+  // Stellt einen Überfall aus dem Spielstand wieder her: Banditen, ihre Beute und eingerissene Mauern
+  function setzeFort(l) {
+    phase = l.phase;
+    timer = l.timer;
+    start = { x: l.start.x, z: l.start.z };
+    herkunft = himmelsrichtung(start.x, start.z);
+    gestohlen = l.gestohlen;
+    entkommen = { ...l.entkommen };
+    nochZuKommen = l.kommen.map((k) => ({ typ: k.typ, in: k.in }));
+    for (const m of l.mauern) {
+      const b = G.state.gebaeude.find((g) => g.id === m.id && istMauer(g));
+      if (!b) continue;
+      const ziel = mauerZiel(b);
+      ziel.leben = Math.min(ziel.maxLeben, m.leben);
+      if (ziel.leben <= 0) G.dorf.brecheMauer(b);
+    }
+    for (const d of l.banditen) {
+      const e = neuerBandit(d.typ, d.x, d.z, { flieht: d.flieht, klau: d.klau, beute: d.beute, draussen: d.draussen });
+      e.leben = Math.max(1, Math.min(e.maxLeben, d.leben));
+    }
+    feldVersion = -1;
   }
 
   // Merkt im Spielstand, was gerade weggetragen wird. Wer die Seite neu lädt, bekommt es zurück.
@@ -241,6 +270,8 @@ export function erstelleUeberfall(G) {
     get banditen() { return banditen; },
     spielerDabei: () => phase === 'kampf' && amDorf(G.spieler.pos, 100),
     starte: () => { if (phase === 'ruhe') { warne(); return true; } return false; },
+    // Zum Testen: die Vorwarnung sofort beenden
+    ueberspringeWarnung: () => { if (phase === 'warnung') timer = 0; },
 
     info() {
       if (phase === 'warnung') return `🔥 Überfall aus dem ${herkunft} in ${Math.ceil(timer)} s`;
@@ -297,13 +328,34 @@ export function erstelleUeberfall(G) {
       tuerme.clear();
       feldVersion = -1;
       letzteZeit = G.welt.zeit;
-      // Der Überfall endete mit dem Schliessen der Seite: was noch unterwegs war, kommt zurück
+      // Hinter dem Startmenü läuft kein Überfall, der Spielstand bleibt dort unberührt
+      if (G.modus !== 'spiel') return;
+      const l = G.state.ueberfall.laufend;
+      if (l) {
+        setzeFort(l);
+        G.ui.toast(phase === 'warnung' ? `🔥 Banditen nähern sich aus dem ${herkunft}!` : '🔥 Der Überfall geht weiter!', 4);
+        return;
+      }
+      // Ohne laufenden Überfall kommt zurück, was noch unterwegs war (Spielstände aus älteren Versionen)
       const offen = G.state.ueberfall.unterwegs;
       if (Object.keys(offen).length) {
         for (const r of Object.keys(offen)) G.state.rohstoffe[r] += offen[r];
-        if (G.modus === 'spiel') G.ui.toast(`Die Banditen haben ihre Beute fallen lassen: ${beuteText(offen)}`, 5);
+        G.ui.toast(`Die Banditen haben ihre Beute fallen lassen: ${beuteText(offen)}`, 5);
         G.state.ueberfall.unterwegs = {};
       }
+    },
+
+    speichern(st) {
+      if (phase === 'ruhe') { delete st.ueberfall.laufend; return; }
+      st.ueberfall.laufend = {
+        phase, timer, start: { x: start.x, z: start.z }, gestohlen, entkommen: { ...entkommen },
+        kommen: nochZuKommen.map((k) => ({ typ: k.typ, in: k.in })),
+        banditen: banditen.filter((e) => !e.tot).map((e) => ({
+          typ: e.typ, x: e.pos.x, z: e.pos.z, leben: e.leben,
+          flieht: !!e.ueberfall.flieht, klau: e.ueberfall.klau || 0, draussen: !!e.ueberfall.draussen, beute: e.ueberfall.beute ? { ...e.ueberfall.beute } : null,
+        })),
+        mauern: [...mauern.values()].map((m) => ({ id: m.id, leben: m.leben })),
+      };
     },
 
     update(dt) {
