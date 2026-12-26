@@ -67,6 +67,10 @@ export function erstelleUI(G) {
       if (n) teile.push(`${CONFIG.truppen[typ].symbol} ${n}`);
     }
     if (G.state.ausbildung.length) teile.push(`⏳ ${G.state.ausbildung.length}`);
+    // Schlachtruf-Knopf am Handy: erscheint mit der Heldenstufe, blass während der Pause
+    const ruf = $('mobilRuf');
+    ruf.classList.toggle('versteckt', G.held.stufe < CONFIG.spieler.ruf.abStufe);
+    ruf.classList.toggle('wartet', G.kampf.rufPause() > 0);
     $('armee').textContent = teile.length ? `Trupp: ${teile.join('  ')}` : G.dorf.kaserneStufe() > 0 ? 'Keine Truppen. Bilde welche in der Kaserne aus.' : 'Noch keine Truppen. Baue eine Kaserne.';
 
     const g = G.welt.gebietAn(sp.pos.x, sp.pos.z);
@@ -246,7 +250,7 @@ export function erstelleUI(G) {
   ui.abschluss = (bilanz) => {
     oeffneDialog('👑 Die Insel gehört dir!', (box) => {
       box.append(el('p', '', 'Über allen Burgen weht deine Fahne. Aus einem Rathaus auf der Wiese ist ein Reich geworden.'), bilanz);
-      box.append(el('p', 'klein', 'Du kannst weiterspielen: dein Dorf fertig ausbauen, Überfälle abwehren, die letzten Truhen suchen.'));
+      box.append(el('p', 'klein', 'Und es geht weiter: An jeder eigenen Burg kannst du jetzt einen neuen, stärkeren Burgherrn herausfordern und Ruhm sammeln. Dazu Burgen ausbauen, Überfälle abwehren, die letzten Truhen suchen.'));
       const zu = el('button', 'gross', 'Weiterspielen');
       zu.addEventListener('click', schliesseDialog);
       box.append(zu);
@@ -305,6 +309,22 @@ export function erstelleUI(G) {
       schalter('Auflösung automatisch anpassen, wenn es ruckelt', 'autoAufloesung', () => G.setzeQualitaet(e.qualitaet));
       schalter('Kamera wackelt bei Treffern', 'wackeln');
       schalter('Nächtliche Überfälle auf das Dorf', 'ueberfaelle');
+      schalter('Bildrate anzeigen (FPS)', 'fps');
+      const pruefen = el('div', 'knopfReihe');
+      const messen = el('button', '', '⏱ Leistung messen');
+      messen.title = 'Misst 20 Sekunden lang die Bildrate und zeigt einen Bericht zum Kopieren';
+      messen.disabled = G.modus !== 'pause' && G.modus !== 'spiel';
+      messen.addEventListener('click', () => {
+        schliesseDialog();
+        if (G.modus === 'pause') ui.pause(false);
+        G.messeLeistung();
+        ui.toast('⏱ Messung läuft 20 Sekunden. Spiel einfach weiter: lauf herum, dreh die Kamera.', 5);
+      });
+      const toene = el('button', '', '🔊 Töne anhören');
+      toene.addEventListener('click', () => ui.toene());
+      pruefen.append(messen, toene);
+      box.append(pruefen);
+      if (messen.disabled) box.append(el('p', 'klein', 'Die Leistung lässt sich nur im laufenden Spiel messen (Pause → Einstellungen).'));
       const knoepfe = el('div', 'knopfReihe');
       // iPhones erlauben Vollbild nur für Videos, dort fehlt der Knopf
       if (document.fullscreenEnabled) {
@@ -333,18 +353,63 @@ export function erstelleUI(G) {
     oeffneDialog('Steuerung', (box) => {
       const t = el('table', 'hilfeTabelle');
       const zeilen = G.istMobil
-        ? [['Joystick', 'Linke Bildschirmhälfte: Finger auflegen und ziehen'], ['Kamera', 'Rechte Bildschirmhälfte wischen'], ['✋', 'Sammeln, Gebäude öffnen, Truhe öffnen'], ['⚔️', 'Angreifen (gedrückt halten), jeder dritte Hieb ist stärker'], ['💨', 'Ausweichrolle, dabei bist du kurz unverwundbar'], ['🏃', 'Rennen an/aus'], ['🔨', 'Baumenü'], ['🗺️', 'Karte: aufs Dorf oder eine eigene Burg tippen zum Reisen'], ['Aufgabe', 'Antippen öffnet das Aufgabenbuch'], ['Befehle', 'Angreifen, Folgen, Rückzug in der Statusbox']]
-        : [['W A S D', 'Laufen'], ['Shift', 'Rennen'], ['Maus', 'Kamera drehen (Klick ins Bild sperrt die Maus, rechte Maustaste geht auch)'], ['Mausrad', 'Zoomen'], ['E', 'Sammeln, Gebäude öffnen, Truhe öffnen, Burg ansehen'], ['F / Linksklick', 'Angreifen, jeder dritte Hieb ist stärker'], ['Leertaste', 'Ausweichrolle, dabei bist du kurz unverwundbar'], ['B', 'Baumenü'], ['R', 'Beim Bauen drehen'], ['M', 'Karte: aufs Dorf oder eine eigene Burg klicken zum Reisen'], ['J', 'Aufgabenbuch'], ['Z', 'Letzten Abriss zurücknehmen (kurz nach dem Abreissen)'], ['1 / 2 / 3', 'Truppen: Angreifen, Folgen, Rückzug'], ['Esc', 'Menü, Fenster schliessen']];
+        ? [['Joystick', 'Linke Bildschirmhälfte: Finger auflegen und ziehen'], ['Kamera', 'Rechte Bildschirmhälfte wischen'], ['✋', 'Sammeln, Gebäude öffnen, Truhe öffnen'], ['⚔️', 'Angreifen (gedrückt halten), jeder dritte Hieb ist stärker'], ['💨', 'Ausweichrolle, dabei bist du kurz unverwundbar'], ['📣', `Schlachtruf (ab Heldenstufe ${CONFIG.spieler.ruf.abStufe}): Truppen kämpfen kurz stärker`], ['🏃', 'Rennen an/aus'], ['🔨', 'Baumenü'], ['🗺️', 'Karte: aufs Dorf oder eine eigene Burg tippen zum Reisen'], ['Aufgabe', 'Antippen öffnet das Aufgabenbuch'], ['Befehle', 'Angreifen, Folgen, Rückzug in der Statusbox']]
+        : [['W A S D', 'Laufen'], ['Shift', 'Rennen'], ['Maus', 'Kamera drehen (Klick ins Bild sperrt die Maus, rechte Maustaste geht auch)'], ['Mausrad', 'Zoomen'], ['E', 'Sammeln, Gebäude öffnen, Truhe öffnen, Burg ansehen'], ['F / Linksklick', 'Angreifen, jeder dritte Hieb ist stärker'], ['Leertaste', 'Ausweichrolle, dabei bist du kurz unverwundbar'], ['R', `Schlachtruf (ab Heldenstufe ${CONFIG.spieler.ruf.abStufe}): Truppen kämpfen kurz stärker`], ['B', 'Baumenü'], ['R beim Bauen', 'Gebäude drehen'], ['M', 'Karte: aufs Dorf oder eine eigene Burg klicken zum Reisen'], ['J', 'Aufgabenbuch'], ['Z', 'Letzten Abriss zurücknehmen (kurz nach dem Abreissen)'], ['1 / 2 / 3', 'Truppen: Angreifen, Folgen, Rückzug'], ['Esc', 'Menü, Fenster schliessen']];
       for (const [a, b] of zeilen) {
         const tr = el('tr');
         tr.append(el('td', '', a), el('td', '', b));
         t.append(tr);
       }
       box.append(t);
-      box.append(el('p', 'klein', 'Ablauf: Rohstoffe sammeln → Gebäude bauen → Truppen ausbilden → Insel erkunden → Burg angreifen → Beute → ausbauen. Nach der ersten Burg kommen nachts manchmal Banditen ins Dorf: Mauern halten sie auf, Wachtürme schiessen.'));
+      box.append(el('p', 'klein', 'Ablauf: Rohstoffe sammeln → Gebäude bauen → Truppen ausbilden → Insel erkunden → Burg angreifen → Beute → ausbauen. Nach der ersten Burg kommen nachts manchmal Banditen ins Dorf: Mauern halten sie auf, Wachtürme schiessen. Eigene Burgen kannst du ausbauen und dort immer stärkere Burgherren herausfordern.'));
       const zu = el('button', 'gross', 'Verstanden');
       zu.addEventListener('click', schliesseDialog);
       box.append(zu);
+    });
+  };
+
+  // Alle Geräusche zum Anhören: so lässt sich prüfen, ob ein Ton stört oder fehlt
+  ui.toene = () => {
+    oeffneDialog('🔊 Töne anhören', (box) => {
+      box.append(el('p', 'klein', 'Jeder Knopf spielt ein Geräusch aus dem Spiel. Alle Töne werden im Browser erzeugt, es gibt keine Tondateien.'));
+      const liste = el('div', 'toeneListe');
+      for (const name of G.sound.namen()) {
+        const k = el('button', '', name);
+        k.addEventListener('click', () => { G.sound.init(); G.sound.spiele(name); });
+        liste.append(k);
+      }
+      box.append(liste);
+      const zu = el('button', 'gross', 'Zurück');
+      zu.addEventListener('click', () => ui.einstellungen());
+      box.append(zu);
+    });
+  };
+
+  // Ergebnis der Leistungsmessung als Text, den man in eine Nachricht kopieren kann
+  ui.leistungsBericht = (text) => {
+    oeffneDialog('⏱ Leistungsmessung', (box) => {
+      box.append(el('p', 'klein', 'Kopiere den Bericht, wenn du ihn weitergeben willst. Er enthält nur Angaben zu Bildrate, Grafik und Browser.'));
+      const ta = el('textarea');
+      ta.value = text;
+      ta.readOnly = true;
+      ta.rows = 12;
+      box.append(ta);
+      const info = el('div', 'klein', '');
+      const r = el('div', 'knopfReihe');
+      const kopie = el('button', 'gross', '📋 Kopieren');
+      kopie.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+          info.textContent = 'Kopiert.';
+        } catch (e) {
+          ta.select();
+          info.textContent = 'Bitte den markierten Text von Hand kopieren.';
+        }
+      });
+      const zu = el('button', '', 'Schliessen');
+      zu.addEventListener('click', schliesseDialog);
+      r.append(kopie, zu);
+      box.append(r, info);
     });
   };
 
@@ -541,6 +606,7 @@ export function erstelleUI(G) {
       if (art === 'angriff') { if (!ui.blockiert()) G.spieler.setzeAngriffGehalten(true); return; }
       if (art === 'aktion') { G.interagiere(); G.spieler.setzeAktionGehalten(true); }
       if (art === 'rolle' && !ui.blockiert()) G.spieler.ausweichen();
+      if (art === 'ruf' && !ui.blockiert()) G.kampf.schlachtruf();
       if (art === 'rennen') {
         const an = !G.spieler.get_rennen();
         G.spieler.setzeRennen(an);
@@ -616,6 +682,7 @@ export function erstelleUI(G) {
       return;
     }
     if (c === 'KeyZ' || c === 'KeyY') { G.dorf.abrissZuruecknehmen(); return; }
+    if (c === 'KeyR') { G.kampf.schlachtruf(); return; }
     if (c === 'Digit1' || c === 'Numpad1') G.kampf.setzeBefehl('angriff');
     if (c === 'Digit2' || c === 'Numpad2') G.kampf.setzeBefehl('folgen');
     if (c === 'Digit3' || c === 'Numpad3') G.kampf.setzeBefehl('rueckzug');

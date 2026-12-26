@@ -5,12 +5,16 @@ import { MAT, erstelleFigur, burgModell, lagerModell, pfeilModell } from './mode
 import { burgHalbe } from './welt.js';
 import { schiebeAusBox } from './dorf.js';
 import { umBurg, erstelleDorfwege } from './umweg.js';
-import { kostenText, zeitText, zahl, el, winkelDiff, lerp } from './hilfe.js';
+import { erstelleAusweichen } from './hindernis.js';
+import { erstelleAusbildung } from './ausbildung.js';
+import { erstelleBurgfenster } from './burgfenster.js';
+import { zahl, winkelDiff, lerp } from './hilfe.js';
 
-const ANGRIFFS_KAT = { schwert: 'schwert', bogen: 'bogen', schild: 'schild', ramme: 'ramme', boss: 'boss', bandit: 'bandit', banditBogen: 'bogen', turm: 'turm' };
+const ANGRIFFS_KAT = { schwert: 'schwert', bogen: 'bogen', schild: 'schild', ramme: 'ramme', heiler: 'schild', boss: 'boss', bandit: 'bandit', banditBogen: 'bogen', turm: 'turm' };
 const FUNKEN_HOLZ = [0x9b6a3c, 0x6b4526, 0xc89a62];
 const FUNKEN_FEIND = [0xffe08a, 0xffb060, 0xc0392b], FUNKEN_TRUPPE = [0xff8a7a, 0x3a6fc0];
-const ZIEL_KAT = { schwert: 'schwert', bogen: 'bogen', schild: 'schild', ramme: 'ramme', boss: 'boss', bandit: 'schwert', banditBogen: 'bogen', turm: 'turm' };
+const FUNKEN_HEILUNG = [0x7dffa0, 0x4fd07a, 0xeaffea], FUNKEN_RUF = [0xffd24a, 0xfff3b0, 0xff8a3a];
+const ZIEL_KAT = { schwert: 'schwert', bogen: 'bogen', schild: 'schild', ramme: 'ramme', heiler: 'bogen', boss: 'boss', bandit: 'schwert', banditBogen: 'bogen', turm: 'turm' };
 
 function bonus(angreifer, ziel) {
   const z = CONFIG.kampf.bonus[angreifer];
@@ -47,6 +51,8 @@ export function erstelleKampf(G) {
       this.nurBauwerke = !!w.nurBauwerke;
       this.flaeche = w.flaeche || 0;
       this.lockt = !!w.lockt;
+      this.heilt = w.heilt || 0;
+      this.lavafest = !!w.lavafest;
       this.name = w.name;
       this.angriffsKat = w.angriffsKat ?? ANGRIFFS_KAT[opt.typ];
       this.kategorie = w.zielKat ?? ZIEL_KAT[opt.typ];
@@ -150,6 +156,8 @@ export function erstelleKampf(G) {
       cfg: CONFIG.burgen.stufen[daten.stufe - 1],
       wachen: [], turmSchuetzen: [], boss: null, boxen: [],
       kampfAktiv: false, erobert: false, entdeckt: false,
+      fordert: 0, // > 0: Herausforderung dieser Ruhmstufe läuft, die Burg bleibt dabei im Besitz des Spielers
+      ruhm: 0, ausbau: 0,
     };
     b.welt = (lx, lz) => ({ x: b.x + lx * rr.x + lz * f.x, z: b.z + lx * rr.z + lz * f.z });
     b.lokal = (p) => {
@@ -164,7 +172,7 @@ export function erstelleKampf(G) {
     b.tor = {
       team: 'feind', kategorie: 'tor', radius: 2.8, istTor: true, burg: b,
       pos: new THREE.Vector3(tp.x, b.hoehe + 2, tp.z),
-      leben: b.cfg.torLeben, maxLeben: b.cfg.torLeben,
+      leben: b.cfg.torLeben, maxLeben: b.cfg.torLeben, grundLeben: b.cfg.torLeben,
       lebendig() { return this.leben > 0; },
       treffen(n) {
         if (this.leben <= 0) return;
@@ -206,17 +214,23 @@ export function erstelleKampf(G) {
     b.turmSchuetzen = [];
     b.boss = null;
     b.kampfAktiv = false;
-    if (b.erobert) {
+    b.verstaerkt = false;
+    b.rast = false;
+    if (b.erobert && !b.fordert) {
       b.tor.leben = 0;
       b.torMesh.visible = false;
       b.flaggeMat.color.setHex(burgFarbeSpieler);
       return;
     }
+    const h = CONFIG.herausforderung;
     b.flaggeMat.color.setHex(burgFarbeFeind);
+    b.tor.maxLeben = Math.round(b.tor.grundLeben * (1 + h.tor * b.fordert));
     b.tor.leben = b.tor.maxLeben;
     b.torMesh.visible = true;
-    const fak = b.cfg.faktor;
+    const fak = b.cfg.faktor * (1 + h.staerke * b.fordert);
     const sfak = Math.pow(fak, CONFIG.kampf.schadenExponent);
+    b.fak = fak;
+    b.sfak = sfak;
     let i = 0;
     for (const typ of ['schwert', 'schild', 'bogen']) {
       for (let n = 0; n < (b.cfg.wachen[typ] || 0); n++) {
@@ -264,18 +278,64 @@ export function erstelleKampf(G) {
 
   function abbrechen(b, meldung = true) {
     G.effekte.loescheKreise();
+    const gefordert = b.fordert > 0;
+    b.fordert = 0;
     burgZuruecksetzen(b);
     if (kampf.aktiveBurg === b) kampf.aktiveBurg = null;
     G.sound.kampfMusik(false);
-    if (meldung) G.ui.toast(`Rückzug: Der Angriff auf ${b.name} wurde abgebrochen. Die Burg erholt sich.`, 5);
+    if (meldung) {
+      G.ui.toast(gefordert
+        ? `Rückzug: Die Herausforderung an ${b.name} ist abgebrochen. Die Burg bleibt deine.`
+        : `Rückzug: Der Angriff auf ${b.name} wurde abgebrochen. Die Burg erholt sich.`, 5);
+    }
     setzeBefehl('folgen');
   }
 
+  // Endlos-Modus: an einer eigenen Burg tritt ein neuer, stärkerer Burgherr an
+  // Warum die Herausforderung gerade nicht geht, oder null
+  kampf.forderGrund = (b) => {
+    if (!b.erobert || b.kampfAktiv || G.spieler.tot) return 'Gerade nicht möglich';
+    if (kampf.imKampf() || G.ueberfall.phase !== 'ruhe') return 'Nicht während eines Kampfes';
+    if (dist2(G.spieler.pos, b) > b.hs + 22) return 'Geh zur Burg, um sie herauszufordern';
+    if (b.innen(G.spieler.pos)) return 'Geh zuerst vor das Tor';
+    return null;
+  };
+  kampf.fordereHeraus = (b) => {
+    const grund = kampf.forderGrund(b);
+    if (grund) { G.ui.toast(grund); G.sound.spiele('fehler'); return false; }
+    b.fordert = b.ruhm + 1;
+    burgZuruecksetzen(b);
+    b.kampfAktiv = true;
+    kampf.aktiveBurg = b;
+    kampf.truppenHolen();
+    setzeBefehl('angriff');
+    G.ui.grosseMeldung(`Herausforderung an ${b.name}!`, `Ein neuer Burgherr (Ruhmstufe ${b.fordert}) hat die Tore geschlossen. Besiege ihn.`);
+    G.sound.spiele('horn');
+    G.sound.kampfMusik(true);
+    G.ui.schliessePanel();
+    return true;
+  };
+
+  function siegHerausforderung(b) {
+    const h = CONFIG.herausforderung, n = b.fordert;
+    b.fordert = 0;
+    b.ruhm = n;
+    G.state.burgen[b.id] = { ...(G.state.burgen[b.id] || {}), entdeckt: true, erobert: true, ruhm: n };
+    const beute = {};
+    for (const r of Object.keys(b.cfg.beute)) beute[r] = Math.round(b.cfg.beute[r] * (1 + h.beute * n));
+    const erhalten = G.rohstoffHinzu(beute, b.x, b.hoehe + 8, b.z, true);
+    const teile = Object.keys(erhalten).map((r) => `${ROHSTOFF_SYMBOL[r]} ${zahl(erhalten[r])}`).join('  ');
+    G.ui.grosseMeldung(`Herausforderung gewonnen! 🏆 Ruhm ${kampf.ruhm()}`, `${b.name}, Ruhmstufe ${n} · Beute: ${teile}`);
+    G.state.statistik.herausforderungen = (G.state.statistik.herausforderungen || 0) + 1;
+    G.held.ep(b.stufe * CONFIG.held.epProBurgstufe * h.ep);
+  }
+
   function sieg(b) {
+    const gefordert = b.fordert > 0;
     b.erobert = true;
     b.kampfAktiv = false;
     kampf.aktiveBurg = null;
-    G.state.burgen[b.id] = { ...(G.state.burgen[b.id] || {}), entdeckt: true, erobert: true };
+    if (!gefordert) G.state.burgen[b.id] = { ...(G.state.burgen[b.id] || {}), entdeckt: true, erobert: true };
     for (const e of [...b.wachen, ...b.turmSchuetzen]) {
       if (!e.tot) { e.tot = true; e.totZeit = 0; }
     }
@@ -285,18 +345,38 @@ export function erstelleKampf(G) {
     b.tor.leben = 0;
     b.torMesh.visible = false;
     b.flaggeMat.color.setHex(burgFarbeSpieler);
-    const beute = b.cfg.beute;
-    const erhalten = G.rohstoffHinzu(beute, b.x, b.hoehe + 8, b.z, true);
-    const teile = Object.keys(erhalten).map((r) => `${ROHSTOFF_SYMBOL[r]} ${zahl(erhalten[r])}`).join('  ');
-    G.ui.grosseMeldung(`Sieg! ${b.name} gehört dir!`, `Beute: ${teile} · Die Burg bringt ${b.cfg.einkommen} Gold pro Minute.`);
+    G.effekte.loescheKreise();
     G.sound.spiele('sieg');
     G.sound.kampfMusik(false);
     setzeBefehl('folgen');
-    G.state.statistik.burgen = (G.state.statistik.burgen || 0) + 1;
+    if (gefordert) {
+      siegHerausforderung(b);
+    } else {
+      const erhalten = G.rohstoffHinzu(b.cfg.beute, b.x, b.hoehe + 8, b.z, true);
+      const teile = Object.keys(erhalten).map((r) => `${ROHSTOFF_SYMBOL[r]} ${zahl(erhalten[r])}`).join('  ');
+      G.ui.grosseMeldung(`Sieg! ${b.name} gehört dir!`, `Beute: ${teile} · Die Burg bringt ${b.cfg.einkommen} Gold pro Minute.`);
+      G.state.statistik.burgen = (G.state.statistik.burgen || 0) + 1;
+      G.held.ep(b.stufe * CONFIG.held.epProBurgstufe);
+    }
     G.effekte.funken(G.spieler.pos.x, G.spieler.pos.y + 2, G.spieler.pos.z, { farben: [0xffd24a, 0xc8473a, 0x3a6fc0, 0xffffff], anzahl: 70, tempo: 9, hoch: 11, groesse: 0.2, dauer: 2, streuung: 3 });
-    G.held.ep(b.stufe * CONFIG.held.epProBurgstufe);
     G.pruefeTutorial();
+    G.aufgaben.pruefe();
     G.speichern();
+  }
+
+  // Der Burgherr ruft bei halbem Leben Wachen aus dem Bergfried
+  function rufeVerstaerkung(b) {
+    b.verstaerkt = true;
+    const n = b.stufe - 1;
+    for (let i = 0; i < n; i++) {
+      const p = b.welt((i - (n - 1) / 2) * 2.6, -b.hs + 9);
+      const e = new Einheit({ team: 'feind', typ: 'schwert', werte: werteFuer('schwert', 'feind'), x: p.x, z: p.z, y: b.hoehe, burg: b, lebenFaktor: b.fak, schadenFaktor: b.sfak, blick: b.ry });
+      b.wachen.push(e);
+      kampf.feinde.push(e);
+      G.effekte.staub(p.x, p.z, 4, 0.6);
+    }
+    G.ui.toast('📯 Der Burgherr ruft Verstärkung!', 3);
+    G.sound.spiele('horn');
   }
 
   // ------------------------------------------------------------ Gegnerlager
@@ -414,6 +494,7 @@ export function erstelleKampf(G) {
 
   // ------------------------------------------------------------ Navigation
   const durchsDorf = erstelleDorfwege(G);
+  const umHindernis = erstelleAusweichen(G);
 
   // Nächster Punkt auf dem Weg, null = kein Durchkommen (das Tor steht noch)
   function wegpunkt(e, nach) {
@@ -435,13 +516,13 @@ export function erstelleKampf(G) {
       if (!iv) return vorTor ? b.welt(0, hs - 3.5) : umBurg(b, von, b.welt(0, hs + 3.5), e.radius);
       return l.lz > hs - 4.5 && Math.abs(l.lx) < 1.6 ? b.welt(0, hs + 3.5) : b.welt(0, hs - 3.5);
     }
-    if (e.istFeind) return nach;
+    if (e.istFeind) return umHindernis(e, nach);
     // Die Wegsuche im Dorf ist teuer: jede Truppe sucht nur ein paar Mal pro Sekunde neu, jede zu ihrer eigenen Zeit
     if (!(G.zeitGesamt < e.wegBis) || (e.weg && dist2(von, e.weg) < 0.6)) {
       e.weg = durchsDorf(von, nach, e.radius);
       e.wegBis = G.zeitGesamt + 0.15 + Math.random() * 0.15;
     }
-    return e.weg || nach;
+    return e.weg || umHindernis(e, nach);
   }
 
   function erreichbar(a, b) {
@@ -457,7 +538,22 @@ export function erstelleKampf(G) {
   const abstand = (e, z) => dist2(e.pos, z.pos) - (z.radius || 0.45) - e.radius;
 
   // ------------------------------------------------------------ Zielwahl
+  // Heilerinnen suchen die am stärksten verletzte Truppe in der Nähe, auch der Held zählt
+  function zielFuerHeilerin(e) {
+    let best = null, bf = 0.995;
+    const pruefe = (k, anteil) => {
+      if (anteil >= bf || dist2(e.pos, k.pos) > 22 || !erreichbar(e.pos, k.pos)) return;
+      bf = anteil;
+      best = k;
+    };
+    for (const t of kampf.truppen) if (t !== e && !t.tot) pruefe(t, t.leben / t.maxLeben);
+    const sp = G.spieler;
+    if (!sp.tot) pruefe(sp.ziel, sp.leben / sp.maxLeben);
+    return best;
+  }
+
   function zielFuerTruppe(e) {
+    if (e.heilt) return zielFuerHeilerin(e);
     if (kampf.befehl === 'rueckzug') return null;
     const sp = G.spieler.pos;
     const angriff = kampf.befehl === 'angriff';
@@ -566,11 +662,52 @@ export function erstelleKampf(G) {
   }
 
   // ------------------------------------------------------------ Angriff einer Einheit
+  function heile(e, ziel) {
+    const sp = G.spieler;
+    let n;
+    if (ziel.istSpieler) {
+      n = Math.min(e.heilt, sp.maxLeben - sp.leben);
+      sp.leben += n;
+    } else {
+      n = Math.min(e.heilt, ziel.maxLeben - ziel.leben);
+      ziel.leben += n;
+    }
+    if (n < 0.5 || dist2(e.pos, sp.pos) > 45) return;
+    G.ui.schwebeText(ziel.pos.x, ziel.pos.y + 2.5, ziel.pos.z, `+${Math.round(n)}`, '#7dffa0');
+    G.effekte.funken(ziel.pos.x, ziel.pos.y + 1.2, ziel.pos.z, { farben: FUNKEN_HEILUNG, anzahl: 5, tempo: 1.6, hoch: 3.2, groesse: 0.11, dauer: 0.6 });
+  }
+
+  // Schlachtruf des Helden: Truppen in der Nähe werden geheilt und kämpfen kurz stärker
+  let rufBis = -1, rufBereit = 0;
+  const rufAktiv = () => G.zeitGesamt < rufBis;
+  kampf.rufPause = () => Math.max(0, rufBereit - G.zeitGesamt);
+  kampf.schlachtruf = () => {
+    const c = CONFIG.spieler.ruf, sp = G.spieler;
+    if (sp.tot) return false;
+    if (G.held.stufe < c.abStufe) { G.ui.toast(`📣 Den Schlachtruf lernst du mit Heldenstufe ${c.abStufe}`, 2.5); G.sound.spiele('fehler'); return false; }
+    if (kampf.rufPause() > 0) { G.ui.toast(`📣 Schlachtruf wieder bereit in ${Math.ceil(kampf.rufPause())} s`, 1.5); return false; }
+    rufBis = G.zeitGesamt + c.dauer;
+    rufBereit = G.zeitGesamt + c.pause;
+    let n = 0;
+    for (const t of kampf.truppen) {
+      if (t.tot || dist2(t.pos, sp.pos) > c.radius) continue;
+      t.leben = Math.min(t.maxLeben, t.leben + t.maxLeben * c.heilung);
+      t.suchTimer = 0;
+      n++;
+      G.effekte.funken(t.pos.x, t.pos.y + 1.6, t.pos.z, { farben: FUNKEN_RUF, anzahl: 6, tempo: 2.5, hoch: 4, groesse: 0.12, dauer: 0.7 });
+    }
+    G.effekte.funken(sp.pos.x, sp.pos.y + 2, sp.pos.z, { farben: FUNKEN_RUF, anzahl: 26, tempo: 7, hoch: 5, groesse: 0.16, dauer: 0.9, streuung: 1 });
+    G.ui.toast(n ? `📣 Schlachtruf! ${n} ${n === 1 ? 'Truppe kämpft' : 'Truppen kämpfen'} ${c.dauer} Sekunden lang stärker.` : '📣 Schlachtruf! Aber keine Truppe ist in der Nähe.', 3);
+    G.sound.spiele('horn');
+    return true;
+  };
+
   function greifeAn(e, ziel) {
     e.cd = e.pause * (0.9 + Math.random() * 0.2);
     e.schwung = 0.0001;
+    if (e.heilt) { heile(e, ziel); return; }
     let basis = e.schaden;
-    if (!e.istFeind) basis *= G.dorf.schadenBonus();
+    if (!e.istFeind) basis *= G.dorf.schadenBonus() * (rufAktiv() ? CONFIG.spieler.ruf.schaden : 1);
     if (e.fernkampf) {
       schiesse(e, ziel, basis);
       return;
@@ -689,6 +826,18 @@ export function erstelleKampf(G) {
     const altX = e.pos.x, altZ = e.pos.z;
     let bewegt = false;
     let tempo = e.tempo;
+    if (!e.istFeind && rufAktiv()) tempo *= CONFIG.spieler.ruf.tempo;
+    if (e.burg && e === e.burg.boss) {
+      const b = e.burg, w = CONFIG.gegner.boss, anteil = e.leben / e.maxLeben;
+      if (!b.verstaerkt && b.stufe >= w.verstaerkung.abStufe && anteil <= w.verstaerkung.beiLeben) rufeVerstaerkung(b);
+      if (!b.rast && b.stufe >= w.raserei.abStufe && anteil <= w.raserei.beiLeben) {
+        b.rast = true;
+        e.pause *= w.raserei.pause;
+        e.tempo *= w.raserei.tempo;
+        G.ui.toast('🔥 Der Burgherr gerät in Raserei!', 3);
+        G.sound.spiele('warnung');
+      }
+    }
     if (e.wuchtCfg) {
       e.wuchtCd -= dt;
       if (!e.wucht && e.wuchtCd <= 0 && e.ziel && abstand(e, e.ziel) < e.wuchtCfg.radius - 2) beginneWucht(e);
@@ -828,7 +977,7 @@ export function erstelleKampf(G) {
       getroffen = true;
     }
     for (const b of kampf.burgen) {
-      if (!b.tor.lebendig() || b.erobert) continue;
+      if (!b.tor.lebendig() || (b.erobert && !b.fordert)) continue;
       if (dist2(pos, b.tor.pos) > reichweite + b.tor.radius) continue;
       b.tor.treffen(schaden * bonus('spieler', 'tor'));
       getroffen = true;
@@ -845,7 +994,7 @@ export function erstelleKampf(G) {
       if (d < bd) { bd = d; best = e; }
     }
     for (const b of kampf.burgen) {
-      if (!b.tor.lebendig() || b.erobert) continue;
+      if (!b.tor.lebendig() || (b.erobert && !b.fordert)) continue;
       const d = dist2(pos, b.tor.pos) - 2;
       if (d < bd) { bd = d; best = b.tor; }
     }
@@ -856,12 +1005,13 @@ export function erstelleKampf(G) {
   kampf.spielerBesiegt = () => {
     const b = kampf.aktiveBurg;
     if (b) {
+      const gefordert = b.fordert > 0;
       const verloren = kampf.truppen.filter((t) => !t.tot).length;
       for (const t of kampf.truppen) if (!t.tot) { t.tot = true; t.totZeit = 0; }
       for (const typ of Object.keys(G.state.armee)) G.state.armee[typ] = 0;
       G.state.statistik.gefallen = (G.state.statistik.gefallen || 0) + verloren;
       abbrechen(b, false);
-      G.ui.grosseMeldung('Niederlage …', `Deine Truppen sind gefallen (${verloren}). Dein Dorf ist unbeschädigt.`);
+      G.ui.grosseMeldung('Niederlage …', `Deine Truppen sind gefallen (${verloren}). ${gefordert ? 'Die Burg bleibt trotzdem deine.' : 'Dein Dorf ist unbeschädigt.'}`);
     } else {
       G.ui.grosseMeldung('Du wurdest besiegt', 'Du erwachst im Dorf. Deine Truppen kehren zurück.');
     }
@@ -883,207 +1033,27 @@ export function erstelleKampf(G) {
     });
   };
 
-  // ------------------------------------------------------------ Ausbildung
-  kampf.belegt = () => {
-    let n = 0;
-    for (const typ of Object.keys(CONFIG.truppen)) n += (G.state.armee[typ] || 0) * CONFIG.truppen[typ].platz;
-    for (const a of G.state.ausbildung) n += CONFIG.truppen[a.typ]?.platz || 0;
-    return n;
-  };
-
-  kampf.kannAusbilden = (typ) => {
-    const t = CONFIG.truppen[typ];
-    const ks = G.dorf.kaserneStufe();
-    if (ks <= 0) return { ok: false, grund: 'Erst eine Kaserne fertig bauen' };
-    if (ks < t.kaserne) return { ok: false, grund: `Kaserne Stufe ${t.kaserne} nötig` };
-    if (kampf.belegt() + t.platz > G.dorf.einwohner()) return { ok: false, grund: 'Kein Platz: baue Häuser' };
-    if (G.state.ausbildung.length >= CONFIG.ausbildung.schlange) return { ok: false, grund: 'Warteschlange voll' };
-    if (!G.kannBezahlen(t.kosten)) return { ok: false, grund: 'Zu wenig Rohstoffe' };
-    return { ok: true };
-  };
-
-  const ausbildungszeit = (typ) => CONFIG.truppen[typ].zeit / Math.max(1, G.dorf.kaserneTempo());
-
-  // Bildet bis zu "anzahl" Truppen aus, so viele wie Platz und Rohstoffe erlauben
-  kampf.ausbilden = (typ, anzahl = 1) => {
-    const k = kampf.kannAusbilden(typ);
-    if (!k.ok) { G.ui.toast(k.grund); G.sound.spiele('fehler'); return; }
-    const schlange = G.state.ausbildung;
-    for (let i = 0; i < anzahl && kampf.kannAusbilden(typ).ok; i++) {
-      G.bezahle(CONFIG.truppen[typ].kosten);
-      const jetzt = Date.now();
-      const letzte = schlange.length ? schlange[schlange.length - 1].ende : jetzt;
-      schlange.push({ typ, ende: Math.max(jetzt, letzte) + ausbildungszeit(typ) * 1000 });
-    }
-    G.sound.spiele('klick');
-    G.speichern();
-  };
-
-  // Nimmt eine Truppe aus der Warteschlange. Die Kosten kommen ganz zurück, die folgenden rücken auf.
-  kampf.ausbildungAbbrechen = (a) => {
-    const schlange = G.state.ausbildung, i = schlange.indexOf(a);
-    if (i < 0) return;
-    const beginn = i > 0 ? schlange[i - 1].ende : Date.now();
-    const gespart = Math.max(0, a.ende - beginn);
-    schlange.splice(i, 1);
-    for (let j = i; j < schlange.length; j++) schlange[j].ende -= gespart;
-    G.rohstoffHinzu(CONFIG.truppen[a.typ].kosten, undefined, undefined, undefined, true);
-    G.speichern();
-  };
-
-  // Schickt eine Truppe nach Hause, damit Platz für eine andere frei wird
-  kampf.entlassen = (typ) => {
-    if (kampf.imKampf()) { G.ui.toast('Nicht während eines Kampfes'); G.sound.spiele('fehler'); return; }
-    // Zuerst die am stärksten verletzte
-    const t = kampf.truppen.filter((x) => x.typ === typ && !x.tot).sort((x, y) => x.leben - y.leben)[0];
-    if (!t) return;
-    t.entfernen();
-    kampf.truppen.splice(kampf.truppen.indexOf(t), 1);
-    G.state.armee[typ] = Math.max(0, (G.state.armee[typ] || 0) - 1);
-    const zurueck = {};
-    const kosten = CONFIG.truppen[typ].kosten;
-    for (const r of Object.keys(kosten)) zurueck[r] = Math.floor(kosten[r] * CONFIG.ausbildung.entlassen);
-    G.rohstoffHinzu(zurueck, undefined, undefined, undefined, true);
-    G.speichern();
-  };
-
-  kampf.ausbildungPanel = (box) => {
-    const abschnitt = el('div', 'abschnitt');
-    abschnitt.append(el('h3', '', 'Truppen ausbilden'));
-    const info = el('p', '', '');
-    abschnitt.append(info);
-    const liste = el('div', 'truppenListe');
-    for (const typ of Object.keys(CONFIG.truppen)) {
-      const t = CONFIG.truppen[typ];
-      const k = kampf.kannAusbilden(typ);
-      const karte = el('div', 'truppenKarte' + (k.ok ? '' : ' gesperrt'));
-      karte.append(el('div', 'symbol', t.symbol));
-      const mitte = el('div', 'mitte');
-      mitte.append(el('div', 'name', `${t.name}  ·  ${G.state.armee[typ] || 0} im Trupp`));
-      mitte.append(el('div', 'klein', `❤️ ${t.leben}  🗡️ ${t.schaden}  🎯 ${t.reichweite > 5 ? 'Fernkampf' : 'Nahkampf'}  👥 ${t.platz}`));
-      mitte.append(el('div', 'klein gut', `+ ${t.staerke}`));
-      mitte.append(el('div', 'klein schlecht', `− ${t.schwaeche}`));
-      karte.append(mitte);
-      const knoepfe = el('div', 'truppenKnoepfe');
-      const knopf = el('button', '', `${kostenText(t.kosten)}\n⏱ ${zeitText(ausbildungszeit(typ))}`);
-      knopf.disabled = !k.ok;
-      knopf.title = `${t.name} ausbilden`;
-      knopf.addEventListener('click', () => { kampf.ausbilden(typ); G.ui.panelNeu(); });
-      const reihe = el('div', 'reihe');
-      const mehr = el('button', '', `${CONFIG.ausbildung.aufEinmal}×`);
-      mehr.disabled = !k.ok;
-      mehr.title = `Bis zu ${CONFIG.ausbildung.aufEinmal} auf einmal ausbilden`;
-      mehr.addEventListener('click', () => { kampf.ausbilden(typ, CONFIG.ausbildung.aufEinmal); G.ui.panelNeu(); });
-      const weg = el('button', '', '−1');
-      weg.disabled = !(G.state.armee[typ] > 0);
-      weg.title = 'Eine Truppe entlassen, die Hälfte der Kosten kommt zurück';
-      weg.addEventListener('click', () => { kampf.entlassen(typ); G.ui.panelNeu(); });
-      reihe.append(mehr, weg);
-      knoepfe.append(knopf, reihe);
-      karte.append(knoepfe);
-      if (!k.ok) karte.append(el('div', 'grund', k.grund));
-      liste.append(karte);
-    }
-    abschnitt.append(liste);
-    abschnitt.append(el('p', 'klein', '−1 entlässt eine Truppe und macht Platz für eine andere. Die Hälfte der Kosten kommt zurück.'));
-    const schlange = el('div', 'schlange');
-    const warten = G.state.ausbildung.map((a) => {
-      const zeit = el('span');
-      const k = el('button', '', `${CONFIG.truppen[a.typ].symbol} `);
-      k.title = 'Ausbildung abbrechen, die Kosten kommen ganz zurück';
-      k.append(zeit, ' ✕');
-      k.addEventListener('click', () => { kampf.ausbildungAbbrechen(a); G.ui.panelNeu(); });
-      return { a, k, zeit };
-    });
-    schlange.append(el('div', '', warten.length ? 'In Ausbildung (antippen bricht ab):' : 'Keine Ausbildung läuft.'), ...warten.map((w) => w.k));
-    abschnitt.append(schlange);
-    box.append(abschnitt);
-    const tick = () => {
-      info.textContent = `👥 Einwohner belegt: ${kampf.belegt()} / ${G.dorf.einwohner()}`;
-      const jetzt = Date.now();
-      for (const w of warten) w.zeit.textContent = zeitText((w.a.ende - jetzt) / 1000);
-    };
-    tick();
-    return tick;
-  };
-
-  function aktualisiereAusbildung() {
-    const jetzt = Date.now();
-    let geaendert = false;
-    while (G.state.ausbildung.length && G.state.ausbildung[0].ende <= jetzt) {
-      const a = G.state.ausbildung.shift();
-      if (!CONFIG.truppen[a.typ]) continue;
-      G.state.armee[a.typ] = (G.state.armee[a.typ] || 0) + 1;
-      const p = G.dorf.kasernePos();
-      spawneTruppe(a.typ, p.x + (Math.random() - 0.5) * 2, p.z + Math.random() * 2);
-      G.ui.toast(`${CONFIG.truppen[a.typ].symbol} ${CONFIG.truppen[a.typ].name} ist bereit und folgt dir!`, 3);
-      G.sound.spiele('truppe');
-      geaendert = true;
-    }
-    if (geaendert) {
-      G.pruefeTutorial();
-      G.ui.panelNeu();
-      G.speichern();
-    }
-  }
+  // ------------------------------------------------------------ Ausbildung (js/ausbildung.js)
+  const aktualisiereAusbildung = erstelleAusbildung(G, kampf, spawneTruppe);
 
   // ------------------------------------------------------------ Burg-Panel und Interaktion
-  kampf.verteidigung = (b) => {
-    const c = b.cfg;
+  // ruhm: Ruhmstufe einer Herausforderung, 0 = die Burg, wie sie am Anfang ist
+  kampf.verteidigung = (b, ruhm = 0) => {
+    const c = b.cfg, h = CONFIG.herausforderung;
     const w = CONFIG.gegner;
-    let summe = c.torLeben;
-    for (const typ of ['schwert', 'bogen', 'schild']) summe += (c.wachen[typ] || 0) * w[typ].leben * c.faktor;
-    summe += c.turm * w.turm.leben * c.faktor + w.boss.leben * c.faktor * c.boss;
+    const fak = c.faktor * (1 + h.staerke * ruhm);
+    let summe = c.torLeben * (1 + h.tor * ruhm);
+    for (const typ of ['schwert', 'bogen', 'schild']) summe += (c.wachen[typ] || 0) * w[typ].leben * fak;
+    summe += c.turm * w.turm.leben * fak + w.boss.leben * fak * c.boss;
     return Math.round(summe / 10);
-  };
-
-  kampf.burgPanel = (b, mitAngriff) => {
-    G.ui.oeffnePanel(`🏰 ${b.name}`, (box) => {
-      const c = b.cfg;
-      const zeile = el('div', 'panelZeile');
-      zeile.append(el('span', 'stufe', `Stufe ${b.stufe}`));
-      zeile.append(el('span', 'stufe', `🛡️ Verteidigung ${kampf.verteidigung(b)}`));
-      box.append(zeile);
-      if (b.erobert) {
-        box.append(el('p', 'wirkung', `🚩 Diese Burg gehört dir und bringt ${c.einkommen} Gold pro Minute.`));
-        G.reise.knopf(box, b);
-        return null;
-      }
-      const t = el('table', 'werteTabelle');
-      const reihe = (a, w) => { const tr = el('tr'); tr.append(el('td', '', a), el('td', '', w)); t.append(tr); };
-      reihe('Wachen', `🗡️ ${c.wachen.schwert || 0} Schwert  🏹 ${c.wachen.bogen || 0} Bogen  🛡️ ${c.wachen.schild || 0} Schild`);
-      reihe('Türme', `${c.turm} Turmschützen`);
-      reihe('Tor', `${zahl(b.tor.maxLeben)} Lebenspunkte`);
-      reihe('Burgherr', `${zahl(CONFIG.gegner.boss.leben * c.faktor * c.boss)} Lebenspunkte`);
-      reihe('Mögliche Beute', kostenText(c.beute));
-      reihe('Danach', `${c.einkommen} Gold pro Minute`);
-      box.append(t);
-      const armee = Object.keys(CONFIG.truppen).map((typ) => `${CONFIG.truppen[typ].symbol} ${G.state.armee[typ] || 0}`).join('  ');
-      box.append(el('p', '', `Dein Trupp: ${armee}`));
-      box.append(el('p', 'klein', 'Tipp: Rammböcke brechen Tore, Bogenschützen holen Turmschützen herunter, Schildträger halten Pfeile ab.'));
-      if (b.kampfAktiv) {
-        box.append(el('p', 'wirkung', '⚔️ Der Angriff läuft!'));
-      } else if (mitAngriff) {
-        const r = el('div', 'knopfReihe');
-        const an = el('button', 'gross gefahr', '⚔️ Angreifen');
-        an.addEventListener('click', () => starteAngriff(b));
-        const zu = el('button', '', 'Später');
-        zu.addEventListener('click', () => G.ui.schliessePanel());
-        r.append(an, zu);
-        box.append(r);
-      } else {
-        box.append(el('p', 'klein', 'Geh zur Burg, um sie anzugreifen.'));
-      }
-      return null;
-    });
   };
 
   kampf.interaktion = (pos) => {
     for (const b of kampf.burgen) {
       const d = dist2(pos, b);
       if (d < b.hs + 16 && !b.innen(pos)) {
-        if (b.erobert) return { dist: 3, text: `${b.name} (deine Burg)`, aktion: () => kampf.burgPanel(b, false) };
         if (b.kampfAktiv) return null;
+        if (b.erobert) return { dist: 3, text: `${b.name} (deine Burg)`, aktion: () => kampf.burgPanel(b, false) };
         return { dist: 2.9, text: `${b.name} angreifen`, aktion: () => kampf.burgPanel(b, true) };
       }
     }
@@ -1101,11 +1071,33 @@ export function erstelleKampf(G) {
     }
   };
 
+  // Gold pro Minute einer eigenen Burg, mit ihren Ausbaustufen
+  kampf.einkommenVon = (b, ausbau = b.ausbau) => Math.round(b.cfg.einkommen * (1 + CONFIG.burgAusbau.einkommen * ausbau));
   kampf.burgEinkommen = () => {
     let s = 0;
-    for (const b of kampf.burgen) if (b.erobert) s += b.cfg.einkommen;
+    for (const b of kampf.burgen) if (b.erobert) s += kampf.einkommenVon(b);
     return s;
   };
+  kampf.ruhm = () => kampf.burgen.reduce((s, b) => s + b.ruhm, 0);
+  kampf.ausbauKosten = (b) => {
+    const k = {};
+    for (const r of Object.keys(CONFIG.burgAusbau.kosten)) k[r] = CONFIG.burgAusbau.kosten[r] * b.stufe * (b.ausbau + 1);
+    return k;
+  };
+  kampf.baueBurgAus = (b) => {
+    if (!b.erobert || b.ausbau >= CONFIG.burgAusbau.max) return false;
+    const kosten = kampf.ausbauKosten(b);
+    if (!G.kannBezahlen(kosten)) { G.ui.toast('Zu wenig Rohstoffe'); G.sound.spiele('fehler'); return false; }
+    G.bezahle(kosten);
+    b.ausbau++;
+    G.state.burgen[b.id] = { ...(G.state.burgen[b.id] || {}), entdeckt: true, erobert: true, ausbau: b.ausbau };
+    G.ui.toast(`🏰 ${b.name} ausgebaut: jetzt ${kampf.einkommenVon(b)} Gold pro Minute`, 4);
+    G.sound.spiele('fertig');
+    G.aufgaben.pruefe();
+    G.speichern();
+    return true;
+  };
+  erstelleBurgfenster(G, kampf, starteAngriff);
 
   kampf.balken = () => {
     const liste = [];
@@ -1137,6 +1129,9 @@ export function erstelleKampf(G) {
       const s = st.burgen[b.id] || {};
       b.erobert = !!s.erobert;
       b.entdeckt = !!s.entdeckt || b.erobert;
+      b.fordert = 0;
+      b.ruhm = b.erobert ? s.ruhm || 0 : 0;
+      b.ausbau = b.erobert ? s.ausbau || 0 : 0;
       burgZuruecksetzen(b);
     }
     G.effekte.loescheKreise();
@@ -1155,6 +1150,8 @@ export function erstelleKampf(G) {
     kampf.befehl = 'folgen';
     G.ui.zeigeBefehl('folgen');
     spawneArmee();
+    rufBis = -1;
+    rufBereit = 0;
     wiederbelebenIn = 0;
     G.sound.kampfMusik(false);
   };
@@ -1177,6 +1174,7 @@ export function erstelleKampf(G) {
 
   // ------------------------------------------------------------ Update
   let langsamTimer = 0;
+  let lavaTimer = 0;
   kampf.update = (dt) => {
     const sp = G.spieler;
 
@@ -1219,6 +1217,19 @@ export function erstelleKampf(G) {
     }
     trenne(kampf.truppen.filter((t) => !t.tot).concat(aktiveFeinde));
     aktualisierePfeile(dt);
+
+    // Am Rand der Lava verbrennen sich auch Truppen und Gegner
+    lavaTimer -= dt;
+    if (lavaTimer <= 0) {
+      lavaTimer = CONFIG.lava.pause;
+      for (const l of G.welt.orte.lava) {
+        if (dist2(l, sp.pos) > l.rand + 150) continue;
+        for (const e of [...kampf.truppen, ...aktiveFeinde]) {
+          if (e.tot || e.stationaer || e.lavafest) continue;
+          if (dist2(l, e.pos) < l.rand + e.radius + CONFIG.lava.hitze) e.treffen(CONFIG.lava.schadenEinheit, null);
+        }
+      }
+    }
 
     // Lager aktivieren
     for (const l of kampf.lager) {
@@ -1266,7 +1277,7 @@ export function erstelleKampf(G) {
       if (b) {
         const wachen = b.wachen.filter((w) => !w.tot).length + b.turmSchuetzen.filter((w) => !w.tot).length;
         const boss = b.boss && !b.boss.tot ? `${Math.ceil(b.boss.leben)} / ${b.boss.maxLeben}` : '—';
-        G.ui.kampfInfo(`⚔️ ${b.name} · Tor ${b.tor.lebendig() ? `${Math.ceil(b.tor.leben)} / ${b.tor.maxLeben}` : 'zerstört'} · Wachen ${wachen} · Burgherr ${boss}`);
+        G.ui.kampfInfo(`${b.fordert ? `🏆 Ruhmstufe ${b.fordert}` : '⚔️'} ${b.name} · Tor ${b.tor.lebendig() ? `${Math.ceil(b.tor.leben)} / ${b.tor.maxLeben}` : 'zerstört'} · Wachen ${wachen} · Burgherr ${boss}`);
       } else {
         G.ui.kampfInfo(G.ueberfall.info());
       }

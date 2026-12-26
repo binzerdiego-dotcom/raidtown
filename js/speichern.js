@@ -52,6 +52,11 @@ const MIGRATIONEN = {
     d.version = 2;
     return d;
   },
+  // Version 3: Heilerin, Ruhm und Ausbau je Burg, laufender Überfall. Alles Neue beginnt bei null.
+  2: (d) => {
+    d.version = 3;
+    return d;
+  },
 };
 
 // Erfahrung, die von dieser Heldenstufe zur nächsten nötig ist
@@ -80,6 +85,37 @@ export function migriere(eingabe) {
     v = d.version;
   }
   return ergaenze(d);
+}
+
+// Ein Überfall, der beim Speichern gerade lief. Unbrauchbares ergibt null, dann kommt die Beute einfach zurück.
+function laufenderUeberfall(l) {
+  if (!istObjekt(l) || !['warnung', 'kampf'].includes(l.phase)) return null;
+  const x = Number(l.start?.x), z = Number(l.start?.z);
+  if (!Number.isFinite(x) || !Number.isFinite(z) || Math.hypot(x, z) > 200) return null;
+  const typ = (t) => (CONFIG.gegner[t] ? t : 'bandit');
+  const beute = (b) => {
+    if (!istObjekt(b)) return null;
+    const erg = {};
+    for (const r of ROHSTOFFE) {
+      const n = Math.min(1e9, Math.floor(zahlOder(b[r], 0)));
+      if (n > 0) erg[r] = n;
+    }
+    return erg;
+  };
+  const liste = (v) => (Array.isArray(v) ? v.filter(istObjekt).slice(0, 80) : []);
+  return {
+    phase: l.phase,
+    timer: Math.max(-60, Math.min(600, zahlOder(l.timer, 0))),
+    start: { x, z },
+    gestohlen: Math.max(0, Math.min(1, zahlOder(l.gestohlen, 0))),
+    entkommen: beute(l.entkommen) || {},
+    kommen: liste(l.kommen).map((k) => ({ typ: typ(k.typ), in: Math.max(0, Math.min(120, zahlOder(k.in, 0))) })),
+    banditen: liste(l.banditen).filter((b) => Number.isFinite(Number(b.x)) && Number.isFinite(Number(b.z))).map((b) => ({
+      typ: typ(b.typ), x: Number(b.x), z: Number(b.z), leben: Math.max(1, zahlOder(b.leben, 1)),
+      flieht: !!b.flieht, klau: Math.max(0, zahlOder(b.klau, 0)), draussen: !!b.draussen, beute: beute(b.beute),
+    })),
+    mauern: liste(l.mauern).map((m) => ({ id: Math.floor(zahlOder(m.id, 0)), leben: Math.max(0, zahlOder(m.leben, 0)) })),
+  };
 }
 
 // Füllt fehlende Felder auf und entfernt Unbrauchbares
@@ -143,7 +179,12 @@ function ergaenze(d) {
   z.burgen = {};
   if (istObjekt(d.burgen)) {
     for (const [id, s] of Object.entries(d.burgen)) {
-      if (istObjekt(s)) z.burgen[id] = { entdeckt: !!s.entdeckt, erobert: !!s.erobert };
+      if (!istObjekt(s)) continue;
+      z.burgen[id] = { entdeckt: !!s.entdeckt, erobert: !!s.erobert };
+      const ruhm = Math.max(0, Math.min(9999, Math.floor(zahlOder(s.ruhm, 0))));
+      const ausbau = Math.max(0, Math.min(CONFIG.burgAusbau.max, Math.floor(zahlOder(s.ausbau, 0))));
+      if (ruhm) z.burgen[id].ruhm = ruhm;
+      if (ausbau) z.burgen[id].ausbau = ausbau;
     }
   }
   z.truhen = {};
@@ -176,6 +217,8 @@ function ergaenze(d) {
     const n = Math.min(1e9, Math.floor(zahlOder(d.ueberfall?.unterwegs?.[r], 0)));
     if (n > 0) z.ueberfall.unterwegs[r] = n;
   }
+  const laufend = laufenderUeberfall(d.ueberfall?.laufend);
+  if (laufend) z.ueberfall.laufend = laufend;
   z.wegpunkt = istObjekt(d.wegpunkt) && Number.isFinite(d.wegpunkt.x) && Number.isFinite(d.wegpunkt.z) ? { x: d.wegpunkt.x, z: d.wegpunkt.z } : null;
   return z;
 }
@@ -272,7 +315,7 @@ export function erstelleSpeicher() {
 }
 
 export function ladeEinstellungen() {
-  const std = { lautstaerke: 0.8, musik: 0.5, qualitaet: 'mittel', kamera: 1, ueberfaelle: true, wackeln: true, autoAufloesung: true };
+  const std = { lautstaerke: 0.8, musik: 0.5, qualitaet: 'mittel', kamera: 1, ueberfaelle: true, wackeln: true, autoAufloesung: true, fps: false };
   try {
     const t = localStorage.getItem(CONFIG.einstellungenSchluessel);
     if (!t) return std;
@@ -285,6 +328,7 @@ export function ladeEinstellungen() {
       ueberfaelle: d.ueberfaelle !== false,
       wackeln: d.wackeln !== false,
       autoAufloesung: d.autoAufloesung !== false,
+      fps: d.fps === true,
     };
   } catch (e) {
     return std;

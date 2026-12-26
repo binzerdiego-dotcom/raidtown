@@ -157,6 +157,69 @@ function passeAufloesungAn(echtDt) {
   }
 }
 
+// ------------------------------------------------------------ Bildrate anzeigen und messen
+const fpsEl = document.getElementById('fpsAnzeige');
+const anzeige = { zeit: 0, bilder: 0 };
+let leistung = null;
+// Misst im laufenden Spiel die Bildrate und zeigt danach einen Bericht zum Kopieren
+G.messeLeistung = (sekunden = 20) => {
+  leistung = { rest: sekunden, dauer: sekunden, dts: [], aufrufe: 0, dreiecke: 0 };
+};
+function grafikkarte() {
+  try {
+    const gl = renderer.getContext();
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    return ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER);
+  } catch (e) {
+    return 'unbekannt';
+  }
+}
+function leistungsText(l) {
+  const dts = l.dts.slice().sort((a, b) => b - a);
+  const summe = dts.reduce((s, d) => s + d, 0) || 1;
+  const n = dts.length || 1;
+  const langsam = dts.slice(0, Math.max(1, Math.ceil(n / 100)));
+  const fps1 = langsam.length / langsam.reduce((s, d) => s + d, 0);
+  const f = (v, stellen = 1) => v.toLocaleString('de-DE', { maximumFractionDigits: stellen });
+  const groesse = renderer.getDrawingBufferSize(new THREE.Vector2());
+  const g = G.welt.gebietAn(G.spieler.pos.x, G.spieler.pos.z);
+  return [
+    'Raidtown Leistungsmessung',
+    `Dauer: ${f(summe)} s · Bilder: ${dts.length}`,
+    `Bildrate: Ø ${f(n / summe)} FPS · langsamstes 1 %: ${f(fps1)} FPS · längstes Bild: ${f(dts[0] * 1000, 0)} ms`,
+    `Zeichenaufrufe: Ø ${f(l.aufrufe / n, 0)} · Dreiecke: Ø ${f(l.dreiecke / n, 0)}`,
+    `Grafikqualität: ${G.einstellungen.qualitaet} · gezeichnet: ${groesse.x} × ${groesse.y} · Schärfe: ${f(schaerfe * 100, 0)} %${G.einstellungen.autoAufloesung ? ' (automatisch)' : ''}`,
+    `Fenster: ${window.innerWidth} × ${window.innerHeight} · Pixelverhältnis des Geräts: ${f(window.devicePixelRatio || 1, 2)}`,
+    `Bedienung: ${G.istMobil ? 'Handy' : 'PC'} · Gebiet: ${g.name} · Truppen: ${G.kampf.truppen.length} · Gegner in der Welt: ${G.kampf.feinde.length}`,
+    `Grafikkarte: ${grafikkarte()}`,
+    `Browser: ${navigator.userAgent}`,
+  ].join('\n');
+}
+function misstBildrate(echtDt) {
+  if (G.einstellungen.fps) {
+    anzeige.zeit += echtDt;
+    anzeige.bilder++;
+    if (anzeige.zeit >= 0.5) {
+      fpsEl.textContent = `${Math.round(anzeige.bilder / anzeige.zeit)} FPS · ${Math.round(schaerfe * 100)} %`;
+      anzeige.zeit = 0;
+      anzeige.bilder = 0;
+    }
+  }
+  fpsEl.classList.toggle('versteckt', !G.einstellungen.fps);
+  if (!leistung || G.modus !== 'spiel' || echtDt > 1) return;
+  const info = renderer.info.render;
+  leistung.dts.push(echtDt);
+  leistung.aufrufe += info.calls;
+  leistung.dreiecke += info.triangles;
+  leistung.rest -= echtDt;
+  if (leistung.rest <= 0) {
+    const l = leistung;
+    leistung = null;
+    G.letzteMessung = leistungsText(l);
+    G.ui.leistungsBericht(G.letzteMessung);
+  }
+}
+
 G.setzeQualitaet = (q) => {
   schaerfe = 1;
   setzeAufloesung();
@@ -201,6 +264,7 @@ G.speichern = () => {
   G.spieler.speichern(G.state);
   G.kampf.speichern(G.state);
   G.karte.speichern(G.state);
+  G.ueberfall.speichern(G.state);
   G.state.zeit = G.welt.zeit;
   const ok = G.speicher.speichern(G.state);
   if (!ok && !speicherWarnung) {
@@ -376,6 +440,7 @@ function schleife() {
     zeigeFehler(e.message);
   }
   renderer.render(scene, camera);
+  misstBildrate(echtDt);
 }
 
 ladeText.textContent = 'Die Insel wird erschaffen …';

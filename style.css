@@ -460,6 +460,20 @@ textarea {
   padding: 20px;
 }
 #ladeText { font-size: 16px; opacity: 0.9; max-width: 520px; line-height: 1.5; }
+#fpsAnzeige {
+  position: fixed;
+  left: calc(6px + var(--sicher-links, 0px));
+  bottom: calc(6px + var(--sicher-unten, 0px));
+  z-index: 40;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: rgba(10, 16, 30, 0.7);
+  font: 12px ui-monospace, Menlo, Consolas, monospace;
+  pointer-events: none;
+}
+.toeneListe { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; max-height: 46vh; overflow-y: auto; margin: 8px 0; }
+.toeneListe button { font-size: 13px; padding: 8px 6px; }
+
 #fehlerAnzeige {
   position: fixed;
   left: 8px;
@@ -512,6 +526,7 @@ textarea {
   bottom: calc(16px + var(--sicher-unten));
   display: grid;
   grid-template-columns: repeat(2, auto);
+  grid-template-areas: ". ruf" "karte bauen" "rennen rolle" "aktion angriff";
   gap: 12px;
   align-items: end;
   justify-items: center;
@@ -529,6 +544,14 @@ textarea {
 }
 .mk.gross { width: 84px; height: 84px; font-size: 36px; background: rgba(184, 122, 20, 0.8); border-color: rgba(255, 235, 170, 0.7); }
 .mk.an { background: rgba(58, 168, 90, 0.85); }
+.mk.wartet { opacity: 0.4; }
+#mobilKnoepfe [data-m=ruf] { grid-area: ruf; }
+#mobilKnoepfe [data-m=karte] { grid-area: karte; }
+#mobilKnoepfe [data-m=bauen] { grid-area: bauen; }
+#mobilKnoepfe [data-m=rennen] { grid-area: rennen; }
+#mobilKnoepfe [data-m=rolle] { grid-area: rolle; }
+#mobilKnoepfe [data-m=aktion] { grid-area: aktion; }
+#mobilKnoepfe [data-m=angriff] { grid-area: angriff; }
 .mk.leuchten { animation: leuchten 1s infinite; }
 @keyframes leuchten { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 220, 120, 0.7); } 50% { box-shadow: 0 0 0 10px rgba(255, 220, 120, 0); } }
 
@@ -603,14 +626,8 @@ body:not(.mobil) #mobil { display: none !important; }
   body.mobil #knopfMenue { top: calc(140px + var(--sicher-oben)); }
   #mobilKnoepfe {
     grid-template-columns: repeat(3, auto);
-    grid-template-areas: "karte bauen rennen" "rolle aktion angriff";
+    grid-template-areas: ". . ruf" "karte bauen rennen" "rolle aktion angriff";
   }
-  #mobilKnoepfe [data-m=karte] { grid-area: karte; }
-  #mobilKnoepfe [data-m=bauen] { grid-area: bauen; }
-  #mobilKnoepfe [data-m=rennen] { grid-area: rennen; }
-  #mobilKnoepfe [data-m=rolle] { grid-area: rolle; }
-  #mobilKnoepfe [data-m=aktion] { grid-area: aktion; }
-  #mobilKnoepfe [data-m=angriff] { grid-area: angriff; }
   .mk { width: 52px; height: 52px; font-size: 22px; }
   .mk.gross { width: 72px; height: 72px; font-size: 30px; }
   #toasts { top: calc(50px + var(--sicher-oben)); }

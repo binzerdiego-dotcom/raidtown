@@ -2,7 +2,7 @@
 // Zeiten in Sekunden, Produktion pro Minute, Entfernungen in Welteinheiten (1 Einheit = etwa 1 Meter).
 
 export const CONFIG = {
-  version: 2,
+  version: 3,
   speicherSchluessel: 'raidtown_spielstand',
   einstellungenSchluessel: 'raidtown_einstellungen',
   autoSpeichernAlle: 15,
@@ -47,6 +47,8 @@ export const CONFIG = {
     rolle: { dauer: 0.38, tempo: 21, pause: 1.0, unverwundbar: 0.36 },
     // Drei Hiebe hintereinander: der dritte trifft härter, weiter und stösst zurück
     kombo: { fenster: 0.95, schaden: [1, 1, 1.8], reichweitePlus: [0, 0, 0.7], winkel: [1.4, 1.4, 2.6], rueckstoss: [3, 3, 8] },
+    // Schlachtruf (Taste R): Truppen in der Nähe werden etwas geheilt und kämpfen kurz stärker und schneller
+    ruf: { abStufe: 3, dauer: 8, pause: 45, schaden: 1.3, tempo: 1.25, heilung: 0.15, radius: 28 },
   },
 
   // Erfahrung (EP) gibt es für besiegte Gegner, Burgen, Truhen und abgewehrte Überfälle
@@ -208,6 +210,12 @@ export const CONFIG = {
       kosten: { holz: 60, stein: 20, gold: 20 }, zeit: 14, kaserne: 3, platz: 2,
       staerke: 'Bricht Burgtore in Sekunden auf', schwaeche: 'Greift keine Einheiten an, langsam',
     },
+    // heilt: Leben pro Zauber für die am stärksten verletzte Truppe (oder den Helden) in Reichweite
+    heiler: {
+      name: 'Heilerin', symbol: '💚', leben: 45, schaden: 0, reichweite: 7, tempo: 6.0, pause: 1.5, heilt: 10,
+      kosten: { nahrung: 25, gold: 20 }, zeit: 12, kaserne: 3, platz: 1,
+      staerke: 'Heilt verletzte Truppen und den Helden', schwaeche: 'Greift nicht an, wenig Leben',
+    },
   },
 
   // schlange: so viele Truppen warten höchstens, entlassen: Anteil der Kosten, der zurückkommt
@@ -222,6 +230,10 @@ export const CONFIG = {
       name: 'Burgherr', leben: 200, schaden: 11, reichweite: 2.6, tempo: 4.6, pause: 1.7, flaeche: 2.6,
       // Wuchtschlag mit rotem Warnkreis: wer rechtzeitig herausläuft oder ausweicht, bekommt nichts ab
       wucht: { alle: 8, warnung: 1.3, radius: 5.5, schadenSpieler: 2.4, schadenTruppen: 1.1 },
+      // Ab dieser Burgstufe ruft er bei halbem Leben Wachen zu Hilfe (Burgstufe - 1 Stück) ...
+      verstaerkung: { abStufe: 3, beiLeben: 0.5 },
+      // ... und gerät kurz vor dem Ende in Raserei: schlägt schneller zu und läuft schneller
+      raserei: { abStufe: 4, beiLeben: 0.3, pause: 0.6, tempo: 1.3 },
     },
     bandit: { name: 'Bandit', leben: 40, schaden: 6, reichweite: 1.9, tempo: 5.5, pause: 1.1 },
     banditBogen: { name: 'Wegelagerer', leben: 28, schaden: 5, reichweite: 14, tempo: 5.5, pause: 1.8, fernkampf: true },
@@ -229,7 +241,7 @@ export const CONFIG = {
     // angriffsKat, zielKat: welche Zeile und Spalte in kampf.bonus für sie gilt (schild = Panzer, Pfeile prallen ab)
     frostwolf: { name: 'Frostwolf', leben: 32, schaden: 4, reichweite: 1.7, tempo: 8.2, pause: 0.9, radius: 0.6, angriffsKat: 'bandit', zielKat: 'bogen' },
     skorpion: { name: 'Sandskorpion', leben: 60, schaden: 8, reichweite: 2.3, tempo: 4.0, pause: 1.7, radius: 0.8, angriffsKat: 'bandit', zielKat: 'schild' },
-    glutgolem: { name: 'Glutgolem', leben: 105, schaden: 10, reichweite: 2.6, tempo: 3.0, pause: 2.3, flaeche: 2.2, radius: 0.95, angriffsKat: 'boss', zielKat: 'schild' },
+    glutgolem: { name: 'Glutgolem', leben: 105, schaden: 10, reichweite: 2.6, tempo: 3.0, pause: 2.3, flaeche: 2.2, radius: 0.95, angriffsKat: 'boss', zielKat: 'schild', lavafest: true },
   },
 
   // Schadensmultiplikator: bonus[Angreifer][Ziel], fehlende Einträge = 1
@@ -269,6 +281,13 @@ export const CONFIG = {
       { wachen: { schwert: 7, bogen: 5, schild: 4 }, turm: 4, torLeben: 2200, faktor: 3.2, boss: 3.2, beute: { gold: 900, holz: 700, stein: 600, nahrung: 500 }, einkommen: 18 },
     ],
   },
+
+  // Eigene Burgen ausbauen: jede Ausbaustufe bringt mehr Gold. Kosten = kosten * Burgstufe * nächste Ausbaustufe
+  burgAusbau: { max: 3, einkommen: 0.5, kosten: { holz: 120, stein: 120, gold: 80 } },
+
+  // Endlos-Modus: an einer eigenen Burg einen neuen Burgherrn herausfordern. Jeder Sieg bringt 1 Ruhm,
+  // die nächste Herausforderung an dieser Burg ist stärker (Werte je Ruhmstufe). Wer verliert, behält die Burg.
+  herausforderung: { staerke: 0.45, tor: 0.4, beute: 0.3, ep: 1.5, banditenProRuhm: 0.25 },
 
   lager: {
     aktivRadius: 16,
@@ -325,7 +344,11 @@ export const CONFIG = {
   },
 
   // Lavaseen: am Rand verbrennt sich der Spieler alle "pause" Sekunden
-  lava: { schaden: 9, pause: 0.7, hitze: 0.7 },
+  // Truppen und Gegner verbrennen sich auch (schadenEinheit), nur der Glutgolem nicht
+  lava: { schaden: 9, pause: 0.7, hitze: 0.7, schadenEinheit: 6 },
+
+  // Ausweichen im freien Gelände: so weit voraus schauen Truppen und Gegner nach Bäumen, Felsen und Lava
+  ausweichen: { voraus: 14, vorausGross: 70, abstand: 0.35, abstandLava: 1.6, neuAlle: 0.12 },
 
   // Geräusch des Windes je Wetter: Tonhöhe des Rauschens, wie weit sie schwankt, Lautstärke
   windklang: {
@@ -399,6 +422,12 @@ export const CONFIG = {
     { id: 'truhen25', art: 'truhen', ziel: 25, text: 'Öffne 25 Schatztruhen', hinweis: 'In den ferneren Gebieten liegt mehr darin.', lohn: { gold: 400 } },
     { id: 'burgen_alle', art: 'burgen', ziel: 'alle', text: 'Erobere alle Burgen der Insel', hinweis: 'Die stärksten sind der Gipfelthron im Osten und die Glutzitadelle im Südosten.', lohn: { gold: 1000, holz: 800, stein: 800 } },
     { id: 'held10', art: 'held', ziel: 10, text: 'Erreiche Heldenstufe 10', hinweis: 'Die höchste Stufe.', lohn: { gold: 500 } },
+    { id: 'heiler', art: 'truppe', typ: 'heiler', ziel: 1, text: 'Bilde eine Heilerin aus', hinweis: 'Sie heilt deine Truppen und dich im Kampf. Braucht eine Kaserne auf Stufe 3.', lohn: { gold: 80, nahrung: 80 } },
+    { id: 'ausbau1', art: 'burgausbau', ziel: 1, text: 'Baue eine eigene Burg aus', hinweis: 'Geh zu einer eroberten Burg. Jede Ausbaustufe bringt mehr Gold pro Minute.', lohn: { gold: 150 } },
+    { id: 'ruhm1', art: 'ruhm', ziel: 1, text: 'Gewinne eine Herausforderung', hinweis: 'An jeder eigenen Burg kannst du einen neuen, stärkeren Burgherrn herausfordern. Verlierst du, bleibt die Burg trotzdem deine.', lohn: { gold: 300 } },
+    { id: 'ruhm5', art: 'ruhm', ziel: 5, text: 'Sammle 5 Ruhm', hinweis: 'Jede gewonnene Herausforderung bringt 1 Ruhm. An derselben Burg wird es jedes Mal schwerer.', lohn: { gold: 600, holz: 400, stein: 400 } },
+    { id: 'ruhm15', art: 'ruhm', ziel: 15, text: 'Sammle 15 Ruhm', hinweis: 'Mit dem Ruhm werden auch die Überfälle auf dein Dorf stärker.', lohn: { gold: 1500 } },
+    { id: 'ruhm30', art: 'ruhm', ziel: 30, text: 'Sammle 30 Ruhm', hinweis: 'Für wahre Eroberer.', lohn: { gold: 3000 } },
   ],
 };
 

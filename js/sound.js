@@ -221,6 +221,8 @@ export function erstelleSound(G) {
     init,
     setzeLautstaerke,
     spiele,
+    // Alle Namen, zum Anhören in den Einstellungen
+    namen: () => Object.keys(KLAENGE),
     kampfMusik(an) {
       kampfModus = !!an;
     },

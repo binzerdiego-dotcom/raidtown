@@ -45,7 +45,7 @@
     </div>
     <div id="hinweis" class="versteckt"></div>
     <div id="fortschritt" class="versteckt"><div id="fortschrittFuell"></div></div>
-    <div id="pcTasten">WASD laufen · Shift rennen · Maus Kamera · E Aktion · F/Klick Angriff · Leertaste Ausweichen · B Bauen · M Karte · J Aufgaben · Esc Menü</div>
+    <div id="pcTasten">WASD laufen · Shift rennen · Maus Kamera · E Aktion · F/Klick Angriff · Leertaste Ausweichen · B Bauen · M Karte · J Aufgaben · R Schlachtruf · Esc Menü</div>
   </div>
 
   <!-- Handy-Steuerung -->
@@ -53,6 +53,7 @@
     <div id="joystick"><div id="joystickKnopf"></div></div>
     <div id="joystickHinweis">Hier wischen zum Laufen</div>
     <div id="mobilKnoepfe">
+      <button data-m="ruf" class="mk versteckt" id="mobilRuf">📣</button>
       <button data-m="karte" class="mk">🗺️</button>
       <button data-m="bauen" class="mk">🔨</button>
       <button data-m="rennen" class="mk">🏃</button>
@@ -126,6 +127,7 @@
 
   <div id="ladeAnzeige"><div class="logo">Raidtown</div><div id="ladeText">Die Insel wird erschaffen …</div></div>
   <div id="fehlerAnzeige" class="versteckt"></div>
+  <div id="fpsAnzeige" class="versteckt"></div>
 
   <script type="module" src="js/main.js"></script>
   <script>

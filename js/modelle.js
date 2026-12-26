@@ -879,6 +879,15 @@ export function figurModell(typ, team) {
     arm.boxR(0.06, 0.06, 0.6, 0, -0.72, 0.3, F.stahl);
     arm.boxR(0.2, 0.16, 0.16, 0, -0.72, 0.6, F.eisen);
   }
+  if (typ === 'heiler') {
+    // Weisse Kapuze und Schürze, Stab mit grünem Kristall
+    koerper.box(0.5, 0.26, 0.5, 0, 1.86, 0, F.weiss);
+    koerper.box(0.5, 0.5, 0.08, 0, 1.55, -0.25, F.weiss);
+    koerper.box(0.68, 0.46, 0.03, 0, 0.72, 0.2, F.weiss);
+    koerper.box(0.16, 0.16, 0.03, 0, 1.18, 0.2, 0x4fd07a);
+    arm.boxR(0.07, 1.7, 0.07, 0, -0.6, 0.22, F.holz);
+    arm.box(0.22, 0.22, 0.22, 0, 0.25, 0.22, 0x7dffa0);
+  }
   if (typ === 'boss') {
     koerper.box(0.5, 0.12, 0.5, 0, 1.78, 0, F.gold);
     for (const [cx, cz] of [[-0.2, -0.2], [0.2, -0.2], [-0.2, 0.2], [0.2, 0.2], [0, 0.22]]) koerper.box(0.1, 0.22, 0.1, cx, 1.88, cz, F.gold);
