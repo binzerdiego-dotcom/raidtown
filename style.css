@@ -471,6 +471,8 @@ textarea {
   font: 12px ui-monospace, Menlo, Consolas, monospace;
   pointer-events: none;
 }
+/* Am PC sitzt unten links die Statusbox, die Anzeige steht darüber */
+body:not(.mobil) #fpsAnzeige { bottom: 142px; left: 12px; }
 .toeneListe { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; max-height: 46vh; overflow-y: auto; margin: 8px 0; }
 .toeneListe button { font-size: 13px; padding: 8px 6px; }
 

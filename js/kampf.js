@@ -1,11 +1,11 @@
 // Truppen, Gegner, Burgen, Gegnerlager, Pfeile, Ausbildung und der ganze Kampfablauf.
 import * as THREE from 'three';
 import { CONFIG, ROHSTOFF_SYMBOL } from './config.js';
-import { MAT, erstelleFigur, burgModell, lagerModell, pfeilModell } from './modelle.js';
+import { MAT, erstelleFigur, burgModell, lagerModell } from './modelle.js';
 import { burgHalbe } from './welt.js';
 import { schiebeAusBox } from './dorf.js';
-import { umBurg, erstelleDorfwege } from './umweg.js';
-import { erstelleAusweichen } from './hindernis.js';
+import { erstelleTruppenweg } from './truppenweg.js';
+import { erstellePfeile } from './pfeile.js';
 import { erstelleAusbildung } from './ausbildung.js';
 import { erstelleBurgfenster } from './burgfenster.js';
 import { zahl, winkelDiff, lerp } from './hilfe.js';
@@ -492,50 +492,14 @@ export function erstelleKampf(G) {
     }
   }
 
-  // ------------------------------------------------------------ Navigation
-  const durchsDorf = erstelleDorfwege(G);
-  const umHindernis = erstelleAusweichen(G);
-
-  // Nächster Punkt auf dem Weg, null = kein Durchkommen (das Tor steht noch)
-  function wegpunkt(e, nach) {
-    const von = e.pos;
-    for (const b of kampf.burgen) {
-      if (Math.abs(von.x - b.x) > b.hs + 30 || Math.abs(von.z - b.z) > b.hs + 30) continue;
-      const iv = b.innen(von), ina = b.innen(nach);
-      if (iv && ina) return nach;
-      if (!iv && !ina) {
-        const p = umBurg(b, von, nach, e.radius);
-        if (p !== nach) return p;
-        continue;
-      }
-      if (b.tor.lebendig()) return null;
-      const hs = b.hs;
-      const l = b.lokal(von);
-      // Im Durchgang oder gerade davor: hinein. Sonst erst aussen herum bis vor das Tor.
-      const vorTor = l.lz > hs - 1 && l.lz < hs + 5 && Math.abs(l.lx) < (l.lz > hs + 0.6 ? 1.6 : 2.5);
-      if (!iv) return vorTor ? b.welt(0, hs - 3.5) : umBurg(b, von, b.welt(0, hs + 3.5), e.radius);
-      return l.lz > hs - 4.5 && Math.abs(l.lx) < 1.6 ? b.welt(0, hs + 3.5) : b.welt(0, hs - 3.5);
-    }
-    if (e.istFeind) return umHindernis(e, nach);
-    // Die Wegsuche im Dorf ist teuer: jede Truppe sucht nur ein paar Mal pro Sekunde neu, jede zu ihrer eigenen Zeit
-    if (!(G.zeitGesamt < e.wegBis) || (e.weg && dist2(von, e.weg) < 0.6)) {
-      e.weg = durchsDorf(von, nach, e.radius);
-      e.wegBis = G.zeitGesamt + 0.15 + Math.random() * 0.15;
-    }
-    return e.weg || umHindernis(e, nach);
-  }
-
-  function erreichbar(a, b) {
-    for (const bg of kampf.burgen) {
-      if (!bg.tor.lebendig()) continue;
-      if (Math.abs(a.x - bg.x) > bg.hs + 40 && Math.abs(b.x - bg.x) > bg.hs + 40) continue;
-      if (bg.innen(a) !== bg.innen(b)) return false;
-    }
-    return true;
-  }
-
+  // ------------------------------------------------------------ Wege (js/truppenweg.js) und Pfeile (js/pfeile.js)
   const dist2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
   const abstand = (e, z) => dist2(e.pos, z.pos) - (z.radius || 0.45) - e.radius;
+  const { wegpunkt, erreichbar, bewege, pruefeKlemmen, ruhePunkt, diesseitsDerMauer } = erstelleTruppenweg(G, kampf);
+  const pfeile = erstellePfeile(G, bonus);
+  const schiesse = pfeile.schiesse;
+  // Schuss ohne eigene Einheit, zum Beispiel von einem Wachturm
+  kampf.schiesse = schiesse;
 
   // ------------------------------------------------------------ Zielwahl
   // Heilerinnen suchen die am stärksten verletzte Truppe in der Nähe, auch der Held zählt
@@ -618,47 +582,6 @@ export function erstelleKampf(G) {
     if (!G.spieler.tot) pruefe(G.spieler.ziel);
     for (const t of kampf.truppen) if (!t.tot) pruefe(t);
     return best;
-  }
-
-  // ------------------------------------------------------------ Pfeile
-  const pfeilGeo = pfeilModell();
-  const pfeile = [];
-  const pfeilPool = [];
-  function schiesse(e, ziel, schaden) {
-    let m = pfeilPool.pop();
-    if (!m) {
-      m = new THREE.Mesh(pfeilGeo, MAT.vertex);
-      scene.add(m);
-    }
-    m.visible = true;
-    const start = new THREE.Vector3(e.pos.x, e.pos.y + 1.5 * (e.typ === 'boss' ? 1.45 : 1), e.pos.z);
-    const d = start.distanceTo(ziel.pos);
-    pfeile.push({ m, start, ziel, schaden, kat: e.angriffsKat, t: 0, dauer: Math.max(0.15, d / CONFIG.kampf.pfeilTempo), quelle: e, ende: ziel.pos.clone() });
-    if (dist2(e.pos, G.spieler.pos) < 40) G.sound.spiele('bogen');
-  }
-  // Schuss ohne eigene Einheit, zum Beispiel von einem Wachturm
-  kampf.schiesse = schiesse;
-  const _vorher = new THREE.Vector3();
-  function aktualisierePfeile(dt) {
-    for (let i = pfeile.length - 1; i >= 0; i--) {
-      const p = pfeile[i];
-      p.t += dt / p.dauer;
-      if (p.ziel.lebendig()) p.ende.set(p.ziel.pos.x, p.ziel.pos.y + (p.ziel.istTor ? 0 : 1.1), p.ziel.pos.z);
-      const t = Math.min(1, p.t);
-      _vorher.copy(p.m.position);
-      p.m.position.lerpVectors(p.start, p.ende, t);
-      p.m.position.y += Math.sin(t * Math.PI) * p.start.distanceTo(p.ende) * 0.12;
-      p.m.lookAt(_vorher.lerp(p.m.position, 2));
-      if (p.t >= 1) {
-        if (p.ziel.lebendig()) {
-          const zk = p.ziel.kategorie;
-          p.ziel.treffen(p.schaden * bonus(p.kat, zk), p.quelle);
-        }
-        p.m.visible = false;
-        pfeilPool.push(p.m);
-        pfeile.splice(i, 1);
-      }
-    }
   }
 
   // ------------------------------------------------------------ Angriff einer Einheit
@@ -747,64 +670,6 @@ export function erstelleKampf(G) {
     G.effekte.staub(w.x, w.z, 10, 0.8);
     if (dist2(w, G.spieler.pos) < 30) G.effekte.wackeln(0.8);
     G.sound.spiele('wucht');
-  }
-
-  // ------------------------------------------------------------ Bewegung
-  function bewege(e, zx, zz, tempo, dt) {
-    const dx = zx - e.pos.x, dz = zz - e.pos.z;
-    const d = Math.hypot(dx, dz);
-    if (d < 0.25) return false;
-    const s = Math.min(d, tempo * dt);
-    let rx = dx / d, rz = dz / d;
-    if (e.umwegZeit > 0) {
-      e.umwegZeit -= dt;
-      const w = 1.35 * e.umwegSeite, c = Math.cos(w), si = Math.sin(w);
-      [rx, rz] = [rx * c + rz * si, rz * c - rx * si];
-    }
-    e.pos.x += rx * s;
-    e.pos.z += rz * s;
-    e.blick = Math.atan2(rx, rz);
-    return true;
-  }
-
-  // Vergleicht den gelaufenen mit dem gewollten Weg und startet bei Stillstand einen Umweg
-  function pruefeKlemmen(e, vx, vz, soll, dt) {
-    const ist = Math.hypot(e.pos.x - vx, e.pos.z - vz);
-    if (ist < soll * 0.4) {
-      e.klemmt += dt;
-      if (e.klemmt > 0.3 && e.umwegZeit <= 0) {
-        e.klemmt = 0;
-        e.umwegStufe = Math.min(4, e.umwegStufe + 1);
-        e.umwegSeite = -e.umwegSeite;
-        e.umwegZeit = 0.5 * e.umwegStufe;
-      }
-    } else {
-      e.klemmt = Math.max(0, e.klemmt - dt);
-      if (e.umwegZeit <= 0) e.umwegStufe = Math.max(0, e.umwegStufe - dt * 0.6);
-    }
-  }
-
-  function ruhePunkt(e, index) {
-    if (e.ueberfall) return G.ueberfall.wegpunkt(e) || e.pos;
-    if (e.istFeind) return e.heim;
-    const sp = G.spieler;
-    const reihe = Math.floor(index / 4), spalte = index % 4;
-    const seit = (spalte - 1.5) * 1.8, zurueck = 2.8 + reihe * 1.9;
-    const sb = Math.sin(sp.blick), cb = Math.cos(sp.blick);
-    return diesseitsDerMauer({ x: sp.pos.x - sb * zurueck + cb * seit, z: sp.pos.z - cb * zurueck - sb * seit });
-  }
-
-  // Steht der Spieler mit dem Rücken zur Burg, läge ein Platz hinter ihm jenseits der Mauer: dann rückt er zum Spieler
-  function diesseitsDerMauer(p) {
-    const sp = G.spieler.pos;
-    for (const b of kampf.burgen) {
-      const weit = b.hs * 1.5; // reicht bis in die Ecken, Burgen stehen gedreht
-      if (dist2(p, b) > weit && dist2(sp, b) > weit) continue;
-      // Auf der Mauer selbst ist auch kein Platz, sie könnte ihn auf die falsche Seite schieben
-      const l = b.lokal(p), rand = Math.max(Math.abs(l.lx), Math.abs(l.lz)) - b.hs;
-      if (b.innen(sp) ? rand > -1.5 : rand < 1.5) return sp;
-    }
-    return p;
   }
 
   function aktualisiereEinheit(e, dt, index) {
@@ -1123,8 +988,7 @@ export function erstelleKampf(G) {
   kampf.laden = (st) => {
     if (kampf.aktiveBurg) kampf.aktiveBurg = null;
     for (const e of [...kampf.feinde]) entferneFeind(e);
-    for (const p of pfeile) { p.m.visible = false; pfeilPool.push(p.m); }
-    pfeile.length = 0;
+    pfeile.leeren();
     for (const b of kampf.burgen) {
       const s = st.burgen[b.id] || {};
       b.erobert = !!s.erobert;
@@ -1216,7 +1080,7 @@ export function erstelleKampf(G) {
       if (!e.tot) aktiveFeinde.push(e);
     }
     trenne(kampf.truppen.filter((t) => !t.tot).concat(aktiveFeinde));
-    aktualisierePfeile(dt);
+    pfeile.aktualisiere(dt);
 
     // Am Rand der Lava verbrennen sich auch Truppen und Gegner
     lavaTimer -= dt;

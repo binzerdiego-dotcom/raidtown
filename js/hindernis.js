@@ -9,6 +9,30 @@ export function erstelleAusweichen(G) {
   // Grosse, feste Hindernisse mit dem Abstand, den Figuren halten sollen (an der Lava ist es heiss)
   const grosse = G.welt.hindernisse.map((h) => ({ x: h.x, z: h.z, r: h.r, rand: lava.has(`${h.x},${h.z}`) ? c.abstandLava : c.abstand }));
 
+  // Wahrzeichen bestehen aus einem Ring einzelner Steine oder Säulen mit einer offenen Seite zum Dorf.
+  // Von aussen gilt der ganze Ring als ein Hindernis, sonst bleiben breite Truppen (Rammbock) zwischen den Steinen hängen.
+  const ringe = G.welt.orte.wahrzeichen.map((w) => {
+    const weit = w.modell.kreise.map(([lx, lz, r]) => Math.hypot(lx, lz) + r);
+    const R = Math.max(...weit);
+    const l = Math.hypot(w.x, w.z) || 1;
+    const ax = -w.x / l, az = -w.z / l; // Richtung der offenen Seite
+    return { x: w.x, z: w.z, r: R, rand: c.abstand, kern: R - 2.2, ax, az };
+  });
+  grosse.push(...ringe);
+
+  // Steht die Figur im Ring und das Ziel draussen, geht es zuerst zur Mitte und dann durch die offene Seite hinaus
+  function ausDemRing(e, nach) {
+    for (const g of ringe) {
+      const dx = e.pos.x - g.x, dz = e.pos.z - g.z, d = Math.hypot(dx, dz);
+      if (d > g.kern || Math.hypot(nach.x - g.x, nach.z - g.z) < g.r + 1) continue;
+      const laengs = dx * g.ax + dz * g.az;
+      const quer = Math.abs(dx * g.az - dz * g.ax);
+      if (quer > 1.2 && laengs < g.kern * 0.5 && d > 1) return { x: g.x + g.ax * Math.max(0, laengs), z: g.z + g.az * Math.max(0, laengs) };
+      return { x: g.x + g.ax * (g.r + e.radius + 2), z: g.z + g.az * (g.r + e.radius + 2) };
+    }
+    return null;
+  }
+
   // Erstes Hindernis auf der Strecke von (ax, az) in Richtung (rx, rz), höchstens "weit" entfernt
   function erstes(ax, az, rx, rz, weit, zx, zz, radius) {
     let best = null, bt = Infinity;
@@ -57,6 +81,8 @@ export function erstelleAusweichen(G) {
     const dx = nach.x - ax, dz = nach.z - az;
     const l = Math.hypot(dx, dz);
     if (l < 0.6) return nach;
+    const hinaus = ausDemRing(e, nach);
+    if (hinaus) { e.ausPunkt = hinaus; e.ausHindernis = null; return hinaus; }
     const rx = dx / l, rz = dz / l;
     const t = erstes(ax, az, rx, rz, Math.min(l, c.vorausGross), nach.x, nach.z, e.radius);
     if (!t) { e.ausHindernis = null; return nach; }
